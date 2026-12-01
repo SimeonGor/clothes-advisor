@@ -10,6 +10,7 @@ import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import ru.itmo.clothesadvisor.observability.DurableTrace
+import ru.itmo.clothesadvisor.observability.KafkaFailureDiagnostics
 
 @Component
 @Profile("kafka")
@@ -30,16 +31,17 @@ class OutboxRelay(
             )
         }.singleOrNull() ?: return
 
+        val (topic, key) = when (event.type) {
+            "RecommendationRequested" -> "ai-selection.requests" to event.aiKey()
+            "AiJobFinalized" -> "ai-jobs.events" to event.aiKey()
+            "StylistRequestCreated", "StylistRequestCancelled", "StylistRequestAnswered" ->
+                "stylist-requests.events" to "stylist-request/${event.aggregateId}"
+            "StylistOutfitCreated" -> "stylist-outfits.events" to "outfit/${event.aggregateId}"
+            "OutfitRatingChanged", "OutfitRatingWithdrawn" -> "outfit-ratings.events" to "outfit-rating/${event.aggregateId}"
+            else -> return logFailure(event, "unresolved", "Unroutable wardrobe event")
+        }
+        if (key == null) return logFailure(event, topic, "Wardrobe event requestMonth is missing")
         try {
-            val (topic, key) = when (event.type) {
-                "RecommendationRequested" -> "ai-selection.requests" to event.aiKey()
-                "AiJobFinalized" -> "ai-jobs.events" to event.aiKey()
-                "StylistRequestCreated", "StylistRequestCancelled", "StylistRequestAnswered" ->
-                    "stylist-requests.events" to "stylist-request/${event.aggregateId}"
-                "StylistOutfitCreated" -> "stylist-outfits.events" to "outfit/${event.aggregateId}"
-                "OutfitRatingChanged", "OutfitRatingWithdrawn" -> "outfit-ratings.events" to "outfit-rating/${event.aggregateId}"
-                else -> error("Unroutable wardrobe event")
-            }
             trace.child(event.traceparent, "$topic publish", Span.Kind.PRODUCER) { parent ->
                 val record = ProducerRecord(topic, key, event.envelope)
                 parent?.let { record.headers().add(DurableTrace.HEADER, it.toByteArray(Charsets.US_ASCII)) }
@@ -48,8 +50,8 @@ class OutboxRelay(
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             return
-        } catch (_: Exception) {
-            logger.warn("Wardrobe outbox send failed for event {}", event.id)
+        } catch (failure: Exception) {
+            logFailure(event, topic, KafkaFailureDiagnostics.describe(failure, topic))
             return // The lease expires even after a process crash.
         }
         database.update(
@@ -58,11 +60,18 @@ class OutboxRelay(
         )
     }
 
+    private fun logFailure(event: Event, topic: String, reason: String) {
+        logger.warn(
+            "Wardrobe outbox send failed eventId={} topic={} attempt={}; retry after lease expires (60s); reason={}",
+            event.id, topic, event.attempts, reason,
+        )
+    }
+
     private data class Event(
         val id: UUID, val type: String, val aggregateId: String, val attempts: Int, val month: String?, val envelope: String,
         val traceparent: String?,
     ) {
-        fun aiKey() = "${requireNotNull(month)}/$aggregateId"
+        fun aiKey(): String? = month?.let { "$it/$aggregateId" }
     }
 
     private companion object {

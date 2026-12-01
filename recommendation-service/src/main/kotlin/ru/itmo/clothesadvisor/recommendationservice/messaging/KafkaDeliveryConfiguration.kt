@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
 import org.springframework.kafka.listener.DefaultErrorHandler
-import org.springframework.kafka.support.LoggingProducerListener
+import org.springframework.kafka.support.ProducerListener
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.util.backoff.FixedBackOff
 
@@ -13,7 +13,9 @@ import org.springframework.util.backoff.FixedBackOff
 @EnableScheduling
 class KafkaDeliveryConfiguration {
     @Bean
-    fun producerListener() = LoggingProducerListener<Any, Any>().apply { setIncludeContents(false) }
+    // The relay awaits every send and logs a safe diagnostic with event and retry context.
+    // LoggingProducerListener(false) still dumps raw exception messages.
+    fun producerListener() = object : ProducerListener<Any, Any> {}
 
     // A listener returns normally only after its effect or rejection is durable.
     @Bean

@@ -1,5 +1,8 @@
 package ru.itmo.clothesadvisor.messaging
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import java.time.Duration
 import java.util.UUID
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -10,6 +13,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
@@ -87,6 +91,41 @@ class OutboxRelayTests {
                         assertThat(envelope.path("eventId").asString()).isEqualTo(eventId.toString())
                         assertThat(envelope.path("occurredAt").asString()).endsWith("Z")
                         assertThat(envelope.path("aggregateId").asString()).isEqualTo(aggregateId.toString())
+                    }
+
+                    // given: malformed rows retain their lease without exposing the event payload.
+                    val logger = LoggerFactory.getLogger(OutboxRelay::class.java) as Logger
+                    val logs = ListAppender<ILoggingEvent>().apply { start() }
+                    logger.addAppender(logs)
+                    try {
+                        for ((type, topic, reason) in listOf(
+                            Triple("RecommendationRequested", "ai-selection.requests", "Wardrobe event requestMonth is missing"),
+                            Triple("AiJobFinalized", "ai-jobs.events", "Wardrobe event requestMonth is missing"),
+                            Triple("unknown-private-type", "unresolved", "Unroutable wardrobe event"),
+                        )) {
+                            val invalidId = UUID.randomUUID()
+                            database.update(
+                                """INSERT INTO outbox_event (event_id, type, schema_version, aggregate_id, payload)
+                                   VALUES (?, ?, 1, ?, '{"private":"Bearer token data:image/jpeg;base64,photo"}'::jsonb)""",
+                                invalidId, type, aggregateId.toString(),
+                            )
+                            logs.list.clear()
+
+                            // when
+                            relay.publishNext()
+
+                            // then
+                            val log = logs.list.single()
+                            assertThat(log.formattedMessage).contains("eventId=$invalidId", "topic=$topic", "attempt=1", reason)
+                                .doesNotContain("Bearer", "base64", "unknown-private-type")
+                            assertThat(log.throwableProxy).isNull()
+                            assertThat(database.queryForObject(
+                                "SELECT attempts = 1 AND published_at IS NULL AND next_attempt_at > clock_timestamp() FROM outbox_event WHERE event_id = ?",
+                                Boolean::class.java, invalidId,
+                            )).isTrue()
+                        }
+                    } finally {
+                        logger.detachAppender(logs)
                     }
                 } finally {
                     factory.destroy()

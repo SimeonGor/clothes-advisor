@@ -5,6 +5,8 @@ server:
 logging:
   level:
     org.springframework.cloud.config.client.ConfigServicePropertySourceLocator: "OFF"
+    # KafkaTemplate DEBUG/TRACE messages include complete producer records.
+    org.springframework.kafka.core.KafkaTemplate: INFO
 
 app:
   openai:

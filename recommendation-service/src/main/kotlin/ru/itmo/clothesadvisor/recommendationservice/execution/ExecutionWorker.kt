@@ -13,6 +13,7 @@ import ru.itmo.clothesadvisor.dto.ai.ItemSelectionCandidate
 import ru.itmo.clothesadvisor.dto.ai.ItemSelectionRequest
 import ru.itmo.clothesadvisor.dto.ai.SelectionPhotos
 import ru.itmo.clothesadvisor.observability.DurableTrace
+import ru.itmo.clothesadvisor.observability.FailureDiagnostics
 import ru.itmo.clothesadvisor.recommendationservice.model.ai.AiSelectionException
 import ru.itmo.clothesadvisor.recommendationservice.model.ai.AiSelectionFailure
 
@@ -33,8 +34,8 @@ internal class ExecutionWorker(
         polling.scheduleWithFixedDelay({
             try {
                 tick()
-            } catch (_: Exception) {
-                log.warn("AI worker iteration interrupted; inspect the durable execution slot")
+            } catch (failure: Exception) {
+                log.warn("AI worker iteration failed; inspect the durable execution slot; reason={}", FailureDiagnostics.describe(failure))
             }
         }, 0, 1, TimeUnit.SECONDS)
     }
@@ -93,7 +94,11 @@ internal class ExecutionWorker(
         } catch (failure: PreparationFailure) {
             store.finish(job.execution, "FAILED", failure.code)
         } finally {
-            try { photos.close() } catch (_: IOException) { log.warn("AI worker could not remove a staged photo") }
+            try {
+                photos.close()
+            } catch (failure: IOException) {
+                log.warn("AI worker staged photo cleanup failed jobId={}; reason={}", job.id, FailureDiagnostics.describe(failure))
+            }
         }
     }
 

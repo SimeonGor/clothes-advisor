@@ -14,6 +14,7 @@ import org.springframework.context.event.EventListener
 import org.springframework.core.env.Environment
 import org.springframework.scheduling.TaskScheduler
 import org.springframework.scheduling.annotation.EnableScheduling
+import ru.itmo.clothesadvisor.observability.FailureDiagnostics
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = ["spring.cloud.bus.enabled"], havingValue = "true")
@@ -45,8 +46,8 @@ internal class SelectionPromptRefresh(
         retry = null
         val source = try {
             requireNotNull(locator.locate(environment))
-        } catch (_: Exception) {
-            logger.warn("Configuration fetch failed; retaining current settings and retrying")
+        } catch (failure: Exception) {
+            logger.warn("Configuration fetch failed; retaining current settings and retrying in 5s; reason={}", FailureDiagnostics.describe(failure))
             retry = scheduler.schedule(::refresh, scheduler.clock.instant().plusSeconds(5))
             return
         }
@@ -55,8 +56,8 @@ internal class SelectionPromptRefresh(
                 if (settings.apply(source)) {
                     logger.info("{} prompt updated to version {}", name, settings.snapshot()?.version)
                 }
-            } catch (_: Exception) {
-                logger.warn("{} prompt update rejected; keeping last working prompt", name)
+            } catch (failure: Exception) {
+                logger.warn("{} prompt update rejected; keeping last working prompt; reason={}", name, FailureDiagnostics.describe(failure))
             }
         }
     }

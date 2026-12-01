@@ -10,6 +10,7 @@ import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import ru.itmo.clothesadvisor.observability.DurableTrace
+import ru.itmo.clothesadvisor.observability.KafkaFailureDiagnostics
 
 @Component
 @Profile("kafka")
@@ -29,19 +30,28 @@ class ExecutionOutboxRelay(
                 row.get("traceparent", String::class.java),
             )
         }.one().block() ?: return
+        fun logFailure(reason: String) {
+            logger.warn(
+                "Execution outbox send failed eventId={} topic={} attempt={}; retry after lease expires (60s); reason={}",
+                event.id, TOPIC, event.attempts, reason,
+            )
+        }
+        if (event.type != "RecommendationStarted" && event.type != "RecommendationFinished") {
+            return logFailure("Unsupported execution event type")
+        }
+        val month = event.month ?: return logFailure("Execution event requestMonth is missing")
         try {
-            check(event.type == "RecommendationStarted" || event.type == "RecommendationFinished")
-            val key = "${requireNotNull(event.month)}/${event.aggregateId}"
-            trace.child(event.traceparent, "ai-selection.execution-events publish", Span.Kind.PRODUCER) { parent ->
-                val record = ProducerRecord("ai-selection.execution-events", key, event.envelope)
+            val key = "$month/${event.aggregateId}"
+            trace.child(event.traceparent, "$TOPIC publish", Span.Kind.PRODUCER) { parent ->
+                val record = ProducerRecord(TOPIC, key, event.envelope)
                 parent?.let { record.headers().add(DurableTrace.HEADER, it.toByteArray(Charsets.US_ASCII)) }
                 kafka.send(record).get()
             }
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             return
-        } catch (_: Exception) {
-            logger.warn("Execution outbox send failed for event {}", event.id)
+        } catch (failure: Exception) {
+            logFailure(KafkaFailureDiagnostics.describe(failure, TOPIC))
             return
         }
         database.sql(
@@ -58,6 +68,7 @@ class ExecutionOutboxRelay(
     )
 
     private companion object {
+        const val TOPIC = "ai-selection.execution-events"
         const val CLAIM = """
             WITH due AS (
                 SELECT event_id FROM outbox_event

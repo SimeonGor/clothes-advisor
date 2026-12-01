@@ -16,6 +16,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
+import ru.itmo.clothesadvisor.observability.KafkaFailureDiagnostics
 
 @Configuration(proxyBeanMethods = false)
 @Profile("native")
@@ -41,6 +42,7 @@ internal class NativeConfigRefresh(private val repository: Path, private val pub
     @Scheduled(fixedDelay = 2000)
     fun scan() {
         for (service in listOf("recommendation-service", "wardrobe-service")) {
+            var stage = "read repository"
             try {
                 val files = Files.list(repository.resolve(service)).use { paths ->
                     paths.filter { it.fileName.toString().matches(configFile) }.toList()
@@ -51,13 +53,17 @@ internal class NativeConfigRefresh(private val repository: Path, private val pub
                     )
                 }
                 if (fingerprint != published[service]) {
+                    stage = "publish refresh"
                     publish(service)
                     // Record only after Kafka acknowledges. A restart reconciles each service once.
                     published[service] = fingerprint
                     logger.info("Published configuration refresh for {}", service)
                 }
-            } catch (_: Exception) {
-                logger.warn("Could not reconcile configuration for {}; will retry", service)
+            } catch (failure: Exception) {
+                logger.warn(
+                    "Could not reconcile configuration service={} stage={}; will retry in 2s; reason={}",
+                    service, stage, KafkaFailureDiagnostics.describe(failure),
+                )
             }
         }
     }

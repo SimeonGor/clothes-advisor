@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.r2dbc.core.DatabaseClient
 import org.springframework.scheduling.annotation.Scheduled
 import ru.itmo.clothesadvisor.observability.DurableTrace
+import ru.itmo.clothesadvisor.observability.KafkaFailureDiagnostics
 
 internal class AccessOutboxRelay(
     private val database: DatabaseClient,
@@ -69,7 +70,10 @@ internal class AccessOutboxRelay(
     }.one().block()
 
     private fun retry(delivery: Delivery, failure: Exception) {
-        logger.warn("Access event {} publish failed ({})", delivery.id, (failure.cause ?: failure).javaClass.simpleName)
+        logger.warn(
+            "Access outbox send failed eventId={} topic=stylist-access.events attempt={}; scheduling retry in 5s; reason={}",
+            delivery.id, delivery.attempt, KafkaFailureDiagnostics.describe(failure, "stylist-access.events"),
+        )
         database.sql(
             """UPDATE outbox_event SET next_attempt_at = now() + interval '5 seconds'
                WHERE event_id = :id AND attempts = :attempt AND published_at IS NULL""",
