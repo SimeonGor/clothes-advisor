@@ -4,33 +4,46 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import ch.qos.logback.core.AppenderBase
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.micrometer.context.ContextRegistry
 import java.net.InetSocketAddress
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.catchThrowable
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.reactor.asCoroutineDispatcher
+import kotlinx.coroutines.reactor.mono
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.doAnswer
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.slf4j.LoggerFactory
+import reactor.core.publisher.Hooks
+import reactor.core.scheduler.Schedulers
+import reactor.util.context.Context
 import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenUnavailableException
 import ru.itmo.clothesadvisor.fileservice.config.S3Configuration
 import ru.itmo.clothesadvisor.fileservice.config.S3Properties
 import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
-import ru.itmo.clothesadvisor.fileservice.service.PhotoStorageUnavailableException
-import ru.itmo.clothesadvisor.fileservice.service.StoredPhotoNotFoundException
+import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorageUnavailableException
+import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
 
 class S3PhotoStorageTests {
     private val executor = Executors.newCachedThreadPool()
@@ -67,7 +80,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `PUT and GET use IAM and preserve the object bytes and conditional create`() {
+    fun `PUT and GET use IAM and preserve the object bytes and conditional create`() = runBlocking<Unit> {
 
         // given
         val requests = LinkedBlockingQueue<Request>()
@@ -124,7 +137,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `object key stays in one encoded path segment`() {
+    fun `object key stays in one encoded path segment`() = runBlocking<Unit> {
 
         // given
         val paths = LinkedBlockingQueue<String>()
@@ -144,7 +157,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `unexpected HTTP statuses are sanitized and never retried`() {
+    fun `unexpected HTTP statuses are sanitized and never retried`() = runBlocking<Unit> {
 
         // given
         var status = 401
@@ -160,15 +173,15 @@ class S3PhotoStorageTests {
             status = code
 
             // when
-            val downloadFailure = catchThrowable { storage().get("private-object-key", 3) }
+            val downloadFailure = runCatching { storage().get("private-object-key", 3) }.exceptionOrNull()
 
             // then
             if (code == 404) assertNotFound(downloadFailure) else assertUnavailable(downloadFailure)
 
             // when
-            val uploadFailure = catchThrowable {
+            val uploadFailure = runCatching {
                 storage().put("private-object-key", "image/png", byteArrayOf(1, 2, 3))
-            }
+            }.exceptionOrNull()
 
             // then
             assertUnavailable(uploadFailure)
@@ -199,7 +212,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `only a complete bounded GET 404 means that the object is missing`() {
+    fun `only a complete bounded GET 404 means that the object is missing`() = runBlocking<Unit> {
 
         // given
         var bytes = 0
@@ -212,7 +225,7 @@ class S3PhotoStorageTests {
             bytes = size
 
             // when
-            val failure = catchThrowable { storage().get("private-key", 1) }
+            val failure = runCatching { storage().get("private-key", 1) }.exceptionOrNull()
 
             // then
             val log = logs.list.last().formattedMessage
@@ -230,7 +243,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `truncated GET 404 is unavailable and retains the response diagnostics`() {
+    fun `truncated GET 404 is unavailable and retains the response diagnostics`() = runBlocking<Unit> {
 
         // given
         server.createContext("/") { exchange ->
@@ -244,7 +257,7 @@ class S3PhotoStorageTests {
         }
 
         // when
-        val failure = catchThrowable { storage().get("private-key", 1) }
+        val failure = runCatching { storage().get("private-key", 1) }.exceptionOrNull()
 
         // then
         assertUnavailable(failure)
@@ -255,7 +268,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `redirect is not followed and does not forward the bearer token`() {
+    fun `redirect is not followed and does not forward the bearer token`() = runBlocking<Unit> {
 
         // given
         val forwarded = AtomicInteger()
@@ -270,13 +283,13 @@ class S3PhotoStorageTests {
         }
 
         // when
-        val redirectedDownload = catchThrowable { storage().get("key", 1) }
+        val redirectedDownload = runCatching { storage().get("key", 1) }.exceptionOrNull()
 
         // then
         assertUnavailable(redirectedDownload)
 
         // when
-        val redirectedUpload = catchThrowable { storage().put("key", "image/png", byteArrayOf(1)) }
+        val redirectedUpload = runCatching { storage().put("key", "image/png", byteArrayOf(1)) }.exceptionOrNull()
 
         // then
         assertUnavailable(redirectedUpload)
@@ -285,7 +298,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `GET rejects shorter and oversized bodies including chunked responses`() {
+    fun `GET rejects shorter and oversized bodies including chunked responses`() = runBlocking<Unit> {
 
         // given
         var body = byteArrayOf(1, 2)
@@ -297,7 +310,7 @@ class S3PhotoStorageTests {
         }
 
         // when
-        val shortBodyFailure = catchThrowable { storage().get("key", 3) }
+        val shortBodyFailure = runCatching { storage().get("key", 3) }.exceptionOrNull()
 
         // then
         assertUnavailable(shortBodyFailure)
@@ -306,7 +319,7 @@ class S3PhotoStorageTests {
         body = byteArrayOf(1, 2, 3, 4)
 
         // when
-        val oversizedBodyFailure = catchThrowable { storage().get("key", 3) }
+        val oversizedBodyFailure = runCatching { storage().get("key", 3) }.exceptionOrNull()
 
         // then
         assertUnavailable(oversizedBodyFailure)
@@ -315,7 +328,7 @@ class S3PhotoStorageTests {
         chunked = true
 
         // when
-        val chunkedBodyFailure = catchThrowable { storage().get("key", 3) }
+        val chunkedBodyFailure = runCatching { storage().get("key", 3) }.exceptionOrNull()
 
         // then
         assertUnavailable(chunkedBodyFailure)
@@ -323,7 +336,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `invalid metadata and uploads fail before network`() {
+    fun `invalid metadata and uploads fail before network`() = runBlocking<Unit> {
 
         // given
         server.createContext("/") { exchange ->
@@ -333,22 +346,22 @@ class S3PhotoStorageTests {
         for (size in listOf(-1L, 0L, MAX_PHOTO_BYTES + 1L, Long.MAX_VALUE)) {
 
             // when
-            val invalidSizeFailure = catchThrowable { storage().get("key", size) }
+            val invalidSizeFailure = runCatching { storage().get("key", size) }.exceptionOrNull()
 
             // then
             assertUnavailable(invalidSizeFailure)
         }
 
         // when
-        val emptyUploadFailure = catchThrowable { storage().put("key", "image/png", ByteArray(0)) }
+        val emptyUploadFailure = runCatching { storage().put("key", "image/png", ByteArray(0)) }.exceptionOrNull()
 
         // then
         assertUnavailable(emptyUploadFailure)
 
         // when
-        val oversizedUploadFailure = catchThrowable {
+        val oversizedUploadFailure = runCatching {
             storage().put("key", "image/png", ByteArray(MAX_PHOTO_BYTES + 1))
-        }
+        }.exceptionOrNull()
 
         // then
         assertUnavailable(oversizedUploadFailure)
@@ -356,7 +369,7 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `PUT and failed responses have bounded discarded bodies`() {
+    fun `PUT and failed responses have bounded discarded bodies`() = runBlocking<Unit> {
 
         // given
         var status = 200
@@ -366,9 +379,9 @@ class S3PhotoStorageTests {
         }
 
         // when
-        val oversizedPutResponse = catchThrowable {
+        val oversizedPutResponse = runCatching {
             storage().put("key", "image/png", byteArrayOf(1))
-        }
+        }.exceptionOrNull()
 
         // then
         assertUnavailable(oversizedPutResponse)
@@ -377,14 +390,14 @@ class S3PhotoStorageTests {
         status = 500
 
         // when
-        val oversizedErrorResponse = catchThrowable { storage().get("key", 1) }
+        val oversizedErrorResponse = runCatching { storage().get("key", 1) }.exceptionOrNull()
 
         // then
         assertUnavailable(oversizedErrorResponse)
     }
 
     @Test
-    fun `timeout includes delayed headers`() {
+    fun `timeout includes delayed headers`() = runBlocking<Unit> {
 
         // given
         val release = CountDownLatch(1)
@@ -396,7 +409,7 @@ class S3PhotoStorageTests {
         try {
 
             // when
-            val timeoutFailure = catchThrowable { storage(Duration.ofMillis(300)).get("key", 1) }
+            val timeoutFailure = runCatching { storage(Duration.ofMillis(300)).get("key", 1) }.exceptionOrNull()
 
             // then
             assertUnavailable(timeoutFailure)
@@ -409,7 +422,7 @@ class S3PhotoStorageTests {
 
     @ParameterizedTest
     @ValueSource(ints = [200, 404])
-    fun `timeout includes stalled response body and retains response diagnostics`(status: Int) {
+    fun `timeout includes stalled response body and retains response diagnostics`(status: Int) = runBlocking<Unit> {
 
         // given
         val release = CountDownLatch(1)
@@ -428,7 +441,7 @@ class S3PhotoStorageTests {
             val started = System.nanoTime()
 
             // when
-            val timeoutFailure = catchThrowable { storage(Duration.ofMillis(500)).get("key", 2) }
+            val timeoutFailure = runCatching { storage(Duration.ofMillis(500)).get("key", 2) }.exceptionOrNull()
 
             // then
             assertUnavailable(timeoutFailure)
@@ -444,34 +457,102 @@ class S3PhotoStorageTests {
     }
 
     @Test
-    fun `interruption is preserved and connection failures are sanitized`() {
-
+    fun `connection failures are sanitized`() = runBlocking<Unit> {
         // given
-        Thread.currentThread().interrupt()
-        try {
-
-            // when
-            val interruptionFailure = catchThrowable { storage().get("key", 1) }
-
-            // then
-            assertUnavailable(interruptionFailure)
-            assertThat(Thread.currentThread().isInterrupted).isTrue()
-        } finally {
-            Thread.interrupted()
-        }
-
-        // given: the provider is no longer reachable
         server.stop(0)
 
         // when
-        val connectionFailure = catchThrowable { storage().get("key", 1) }
+        val connectionFailure = runCatching { storage().get("key", 1) }.exceptionOrNull()
 
         // then
         assertUnavailable(connectionFailure)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["PUT", "GET"])
+    fun `subscriber cancellation interrupts S3 and cancels its active HTTP future`(method: String) {
+        // given
+        val started = CountDownLatch(1)
+        val interrupted = LinkedBlockingQueue<Boolean>()
+        val requestThreads = LinkedBlockingQueue<Thread>()
+        val future = CompletableFuture<HttpResponse<ByteArray>>()
+        val client = mock(HttpClient::class.java)
+        doAnswer {
+            started.countDown()
+            future
+        }.`when`(client).sendAsync(any(HttpRequest::class.java), any<HttpResponse.BodyHandler<ByteArray>>())
+        `when`(tokenProvider.accessToken()).thenAnswer {
+            requestThreads.add(Thread.currentThread())
+            token
+        }
+        val appender = object : AppenderBase<ILoggingEvent>() {
+            override fun append(event: ILoggingEvent) {
+                if (event.formattedMessage.contains("result=interrupted")) {
+                    interrupted.add(Thread.currentThread().isInterrupted)
+                }
+            }
+        }.apply { start() }
+        logger.addAppender(appender)
+        val storage = S3PhotoStorage(client, S3Properties(endpoint, "test-bucket"), tokenProvider)
+        val response = mono {
+            if (method == "GET") storage.get("key", 1)
+            else storage.put("key", "image/png", byteArrayOf(1))
+        }
+        val subscription = response.subscribe()
+        try {
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue()
+
+            // when
+            subscription.dispose()
+
+            // then
+            assertThat(interrupted.poll(5, TimeUnit.SECONDS)).isTrue()
+            assertThat(future.isCancelled).isTrue()
+            assertThat(requestThreads.single().name).startsWith("boundedElastic-")
+            verify(tokenProvider).accessToken()
+        } finally {
+            subscription.dispose()
+            logger.detachAppender(appender)
+            appender.stop()
+        }
+    }
+
     @Test
-    fun `unavailable IAM prevents upload without leaking credentials`() {
+    fun `IAM and S3 retain subscriber context on bounded elastic from a nonblocking coroutine`() {
+        // given
+        val requestThreads = LinkedBlockingQueue<Thread>()
+        val requestContexts = LinkedBlockingQueue<String>()
+        val trace = ThreadLocal<String>()
+        val contextKey = "photo-storage-test-trace"
+        val registry = ContextRegistry.getInstance()
+        val propagationEnabled = Hooks.isAutomaticContextPropagationEnabled()
+        registry.registerThreadLocalAccessor(contextKey, trace)
+        Hooks.enableAutomaticContextPropagation()
+        `when`(tokenProvider.accessToken()).thenAnswer {
+            requestThreads.add(Thread.currentThread())
+            requestContexts.add(trace.get() ?: "missing")
+            token
+        }
+        server.createContext("/") { exchange -> reply(exchange, 200, byteArrayOf(1)) }
+        try {
+            // when
+            val bytes = mono(Schedulers.parallel().asCoroutineDispatcher()) {
+                assertThat(Schedulers.isInNonBlockingThread()).isTrue()
+                storage().get("key", 1)
+            }.contextWrite(Context.of(contextKey, "synthetic-trace")).block(Duration.ofSeconds(5))
+
+            // then
+            assertThat(bytes).containsExactly(1)
+            assertThat(requestThreads.single().name).startsWith("boundedElastic-")
+            assertThat(requestContexts).containsExactly("synthetic-trace")
+        } finally {
+            if (!propagationEnabled) Hooks.disableAutomaticContextPropagation()
+            registry.removeThreadLocalAccessor(contextKey)
+        }
+    }
+
+    @Test
+    fun `unavailable IAM prevents upload without leaking credentials`() = runBlocking<Unit> {
 
         // given
         `when`(tokenProvider.accessToken()).thenThrow(IamTokenUnavailableException())
@@ -481,7 +562,7 @@ class S3PhotoStorageTests {
         }
 
         // when
-        val failure = catchThrowable { storage().put("key", "image/png", byteArrayOf(1)) }
+        val failure = runCatching { storage().put("key", "image/png", byteArrayOf(1)) }.exceptionOrNull()
 
         // then
         assertUnavailable(failure)

@@ -15,6 +15,7 @@ internal object FileTestEnvironment {
             directory.resolve("recommendation"), "$RECOMMENDATION_PASSWORD\n",
         )
         return arrayOf(
+            "--server.address=127.0.0.1",
             "--server.port=0",
             "--app.auth.wardrobe-password-file=$wardrobe",
             "--app.auth.recommendation-password-file=$recommendation",

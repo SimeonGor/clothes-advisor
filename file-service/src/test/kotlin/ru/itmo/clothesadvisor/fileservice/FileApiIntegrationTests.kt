@@ -1,5 +1,8 @@
 package ru.itmo.clothesadvisor.fileservice
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.AppenderBase
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.net.URI
@@ -27,6 +30,7 @@ import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.slf4j.LoggerFactory
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.ConfigurableApplicationContext
@@ -36,6 +40,7 @@ import org.springframework.r2dbc.core.DatabaseClient
 import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
 import ru.itmo.clothesadvisor.fileservice.repository.FileObjectRepository
+import ru.itmo.clothesadvisor.fileservice.storage.S3PhotoStorage
 import tools.jackson.databind.json.JsonMapper
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -321,6 +326,54 @@ class FileApiIntegrationTests {
         }
         assertThat(pending.get(10, TimeUnit.SECONDS).statusCode())
             .isEqualTo(if (method == "GET") 200 else 201)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["PUT", "GET"])
+    fun `HTTP client cancellation interrupts pending storage and never inserts cancelled uploads`(method: String) {
+        // given
+        val id = UUID.randomUUID()
+        val request = if (method == "GET") {
+            assertThat(send(put(id, image())).statusCode()).isEqualTo(201)
+            get(id)
+        } else put(id, image())
+        val waiting = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val logger = LoggerFactory.getLogger(S3PhotoStorage::class.java) as Logger
+        val appender = object : AppenderBase<ILoggingEvent>() {
+            override fun append(event: ILoggingEvent) {
+                if (event.formattedMessage.contains("operation=$method ") &&
+                    event.formattedMessage.contains("result=interrupted")) {
+                    interrupted.countDown()
+                }
+            }
+        }.apply { start() }
+        logger.addAppender(appender)
+        bucket.afterReply = { finished.countDown() }
+        bucket.beforeReply = {
+            waiting.countDown()
+            check(release.await(15, TimeUnit.SECONDS))
+        }
+        val pending = http.sendAsync(request, handler)
+        try {
+            assertThat(waiting.await(10, TimeUnit.SECONDS)).isTrue()
+
+            // when
+            assertThat(pending.cancel(true)).isTrue()
+
+            // then
+            assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue()
+            assertThat(files.existsById(id).block(timeout)).isEqualTo(method == "GET")
+            assertThat(bucket.calls).hasValue(if (method == "GET") 2 else 1)
+        } finally {
+            pending.cancel(true)
+            release.countDown()
+            logger.detachAppender(appender)
+            appender.stop()
+            assertThat(finished.await(5, TimeUnit.SECONDS)).isTrue()
+        }
     }
 
     private fun get(id: UUID, auth: String? = wardrobe) =

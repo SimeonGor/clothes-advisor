@@ -1,6 +1,7 @@
 package ru.itmo.clothesadvisor.fileservice.controller
 
 import java.util.UUID
+import kotlinx.coroutines.reactor.mono
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -12,28 +13,35 @@ import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
 import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
 import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
-import ru.itmo.clothesadvisor.fileservice.service.FileAlreadyExistsException
-import ru.itmo.clothesadvisor.fileservice.service.FileService
-import ru.itmo.clothesadvisor.fileservice.service.PhotoStorageUnavailableException
-import ru.itmo.clothesadvisor.fileservice.service.StoredPhotoNotFoundException
+import ru.itmo.clothesadvisor.fileservice.application.CreateFile
+import ru.itmo.clothesadvisor.fileservice.application.FileAlreadyExistsException
+import ru.itmo.clothesadvisor.fileservice.application.ReadFile
+import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorageUnavailableException
+import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
 
 @RestController
-internal class FileController(private val files: FileService) : FileApi {
+internal class FileController(private val createFile: CreateFile, private val readFile: ReadFile) : FileApi {
     override fun put(fileId: String, request: ServerHttpRequest): Mono<FileCreated> {
         val id = parseId(fileId)
         val type = request.headers.getFirst("Content-Type")?.lowercase()
         if (type != "image/png" && type != "image/jpeg") throw InvalidPhotoException()
         if (request.headers.contentLength > MAX_PHOTO_BYTES) throw InvalidPhotoException()
-        return readFileBody(request.body)
-            .flatMap { bytes -> files.create(id, type, bytes) }
-            .map { FileCreated(it.fileId, it.contentType, it.sizeBytes) }
+        return readFileBody(request.body).flatMap { bytes ->
+            mono {
+                val file = createFile.create(id, type, bytes)
+                FileCreated(file.fileId, file.contentType, file.sizeBytes)
+            }
+        }
     }
 
-    override fun get(fileId: String): Mono<ResponseEntity<ByteArray>> =
-        files.read(parseId(fileId)).map { file ->
+    override fun get(fileId: String): Mono<ResponseEntity<ByteArray>> {
+        val id = parseId(fileId)
+        return mono {
+            val file = readFile.read(id)
             ResponseEntity.ok().contentType(MediaType.parseMediaType(file.metadata.contentType))
                 .contentLength(file.metadata.sizeBytes).body(file.bytes)
         }
+    }
 
     private fun parseId(value: String): UUID {
         val id = try {

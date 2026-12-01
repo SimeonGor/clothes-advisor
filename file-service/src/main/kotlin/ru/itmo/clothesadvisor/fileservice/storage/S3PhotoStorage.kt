@@ -18,9 +18,9 @@ import org.springframework.stereotype.Component
 import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.config.S3Properties
 import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
-import ru.itmo.clothesadvisor.fileservice.service.PhotoStorage
-import ru.itmo.clothesadvisor.fileservice.service.PhotoStorageUnavailableException
-import ru.itmo.clothesadvisor.fileservice.service.StoredPhotoNotFoundException
+import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorage
+import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorageUnavailableException
+import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
 
 private const val MAX_DISCARDED_RESPONSE_BYTES = 64 * 1024L
 private const val MAX_REQUEST_ID_LENGTH = 128
@@ -34,11 +34,12 @@ internal class S3PhotoStorage(
 ) : PhotoStorage {
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    override fun put(key: String, contentType: String, bytes: ByteArray) {
-        exchange("PUT", key, bytes.size.toLong(), contentType, bytes)
+    override suspend fun put(key: String, contentType: String, bytes: ByteArray) {
+        blockingPhotoOperation { exchange("PUT", key, bytes.size.toLong(), contentType, bytes) }
     }
 
-    override fun get(key: String, sizeBytes: Long): ByteArray = exchange("GET", key, sizeBytes)
+    override suspend fun get(key: String, sizeBytes: Long): ByteArray =
+        blockingPhotoOperation { exchange("GET", key, sizeBytes) }
 
     private fun exchange(
         operation: String,

@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.buffer.DataBuffer
+import org.springframework.core.io.buffer.DataBufferUtils
 import org.springframework.core.io.buffer.NettyDataBufferFactory
 import reactor.core.publisher.Flux
 import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
@@ -46,18 +47,27 @@ class FileBodyTests {
     }
 
     @Test
-    fun `a chunk beyond the limit releases it and all earlier chunks`() {
+    fun `overflow releases request buffers and preserves the transport reference`() {
         // given
         val maximum = buffers.allocateBuffer(MAX_PHOTO_BYTES).write(ByteArray(MAX_PHOTO_BYTES))
         val excess = buffers.allocateBuffer(1).write(byteArrayOf(1))
+        excess.nativeBuffer.retain() // Reactor Netty also owns the chunk during onNext.
 
-        // when
-        val failure = catchThrowable { readFileBody(Flux.just(maximum, excess)).block(timeout) }
+        try {
+            // when
+            val failure = catchThrowable {
+                readFileBody(Flux.just(maximum, excess))
+                    .doOnDiscard(DataBuffer::class.java, DataBufferUtils::release) // WebFlux response writer
+                    .block(timeout)
+            }
 
-        // then
-        assertThat(failure).isInstanceOf(InvalidPhotoException::class.java)
-        assertThat(maximum.nativeBuffer.refCnt()).isZero()
-        assertThat(excess.nativeBuffer.refCnt()).isZero()
+            // then
+            assertThat(failure).isInstanceOf(InvalidPhotoException::class.java)
+            assertThat(maximum.nativeBuffer.refCnt()).isZero()
+            assertThat(excess.nativeBuffer.refCnt()).isOne()
+        } finally {
+            DataBufferUtils.release(excess)
+        }
     }
 
     @Test
