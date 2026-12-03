@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.apigateway
+package ru.itmo.clothesadvisor.apigateway.config
 
 import java.time.Clock
 import java.time.Duration

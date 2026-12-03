@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.apigateway
+package ru.itmo.clothesadvisor.apigateway.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

@@ -1,4 +1,4 @@
-package refresher
+package refresher.adapter.persistence
 
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -8,26 +8,17 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.StandardOpenOption.*
-import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.UUID
-import tools.jackson.databind.DeserializationFeature
+import refresher.adapter.MAX_BYTES
+import refresher.adapter.json
+import refresher.domain.fail
 import tools.jackson.databind.JsonNode
-import tools.jackson.databind.json.JsonMapper
 
-internal val json = JsonMapper.builder()
-    .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
-    .build()
 internal val ownerFile = PosixFilePermissions.fromString("rw-------")
 internal val ownerDirectory = PosixFilePermissions.fromString("rwx------")
-internal const val MAX_BYTES = 65_536
 internal const val MAX_TRUST_BYTES = 1_048_576
-
-// No provider body, token, identifying path or nested exception reaches diagnostics.
-internal class Failure(val category: String) : RuntimeException(category, null, false, false)
-internal fun fail(category: String): Nothing = throw Failure(category)
-internal fun JsonNode.text(name: String): String = path(name)
-    .takeIf { it.isString && it.asString().isNotBlank() }?.asString() ?: fail("invalid_record")
 
 internal class Records(val directory: Path) {
     init {

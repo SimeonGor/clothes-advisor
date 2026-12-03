@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.configserver
+package ru.itmo.clothesadvisor.configserver.adapter.filesystem
 
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
@@ -10,6 +10,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.slf4j.LoggerFactory
+import ru.itmo.clothesadvisor.configserver.application.ReconcileNativeConfiguration
 
 class NativeConfigRefreshTests {
     @TempDir lateinit var repository: Path
@@ -84,5 +85,62 @@ class NativeConfigRefreshTests {
         watcher.scan()
         assertThat(sent.takeLast(2)).containsExactly("recommendation-service", "recommendation-service")
         assertThat(sent).hasSize(5)
+    }
+
+    @Test
+    fun `read failures isolate services and recovering the published snapshot stays quiet`() {
+        Files.createDirectory(repository.resolve("wardrobe-service"))
+        val sent = mutableListOf<String>()
+        val watcher = NativeConfigRefresh(repository) { sent.add(it) }
+
+        watcher.scan()
+        assertThat(sent).containsExactly("wardrobe-service")
+
+        val recommendation = Files.createDirectory(repository.resolve("recommendation-service"))
+        val file = Files.writeString(recommendation.resolve("application.yml"), "initial")
+        watcher.scan()
+        assertThat(sent).containsExactly("wardrobe-service", "recommendation-service")
+
+        Files.delete(file)
+        Files.delete(recommendation)
+        watcher.scan()
+        Files.createDirectory(recommendation)
+        Files.writeString(file, "initial")
+        watcher.scan()
+        assertThat(sent).containsExactly("wardrobe-service", "recommendation-service")
+    }
+
+    @Test
+    fun `failed publication of a changed snapshot retries without repeating successful services`() {
+        val snapshots = mutableMapOf(
+            "recommendation-service" to mapOf("application.yml" to "initial"),
+            "wardrobe-service" to emptyMap(),
+        )
+        val sent = mutableListOf<String>()
+        val failures = mutableListOf<Pair<String, String>>()
+        var fail = false
+        val reconciliation = ReconcileNativeConfiguration(
+            readFingerprint = snapshots::getValue,
+            publishRefresh = { service ->
+                if (service == "recommendation-service" && fail) error("Uncertain send")
+                sent.add(service)
+            },
+            reportPublished = {},
+            reportFailure = { service, stage, _ -> failures.add(service to stage) },
+        )
+        reconciliation.reconcile()
+        sent.clear()
+        snapshots["recommendation-service"] = mapOf("application.yml" to "changed")
+        snapshots["wardrobe-service"] = mapOf("application.yml" to "changed")
+        fail = true
+
+        reconciliation.reconcile()
+        assertThat(sent).containsExactly("wardrobe-service")
+        assertThat(failures).containsExactly("recommendation-service" to "publish refresh")
+
+        fail = false
+        reconciliation.reconcile()
+        reconciliation.reconcile()
+        assertThat(sent).containsExactly("wardrobe-service", "recommendation-service")
     }
 }

@@ -1,4 +1,4 @@
-package refresher
+package refresher.adapter.oauth
 
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.crypto.RSASSAVerifier
@@ -16,11 +16,18 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.Flow
 import java.util.concurrent.TimeUnit
+import refresher.adapter.JsonRefreshResponse
+import refresher.adapter.MAX_BYTES
+import refresher.adapter.json
+import refresher.application.port.TokenProvider
+import refresher.domain.Credentials
+import refresher.domain.Failure
+import refresher.domain.ISSUER
+import refresher.domain.RefreshResponse
+import refresher.domain.fail
 import tools.jackson.databind.JsonNode
 
-internal const val ISSUER = "https://auth.openai.com"
 internal const val RESOURCE = "https://api.openai.com/v1"
-internal val requiredScopes = setOf("resource.invoke", "chatgpt.tokens.use.direct")
 
 // Endpoint injection is internal and used only by synthetic tests. The entrypoint uses defaults.
 internal class OAuth(
@@ -28,16 +35,16 @@ internal class OAuth(
         .followRedirects(HttpClient.Redirect.NEVER).build(),
     private val token: URI = URI.create("$ISSUER/api/accounts/oauth/token"),
     private val jwks: URI = URI.create("$ISSUER/.well-known/jwks.json"),
-) {
-    fun refresh(credentials: JsonNode): JsonNode {
-        val form = mapOf("grant_type" to "refresh_token", "client_id" to credentials.text("client_id"),
-            "refresh_token" to credentials.text("refresh_token"), "resource" to RESOURCE)
+) : TokenProvider {
+    override fun refresh(credentials: Credentials): RefreshResponse {
+        val form = mapOf("grant_type" to "refresh_token", "client_id" to credentials.clientId,
+            "refresh_token" to credentials.refreshToken, "resource" to RESOURCE)
             .entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value, Charsets.UTF_8)}" }
-        return request(HttpRequest.newBuilder(token).header("Content-Type", "application/x-www-form-urlencoded")
-            .POST(HttpRequest.BodyPublishers.ofString(form)).build())
+        return JsonRefreshResponse(request(HttpRequest.newBuilder(token).header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form)).build()))
     }
 
-    fun verify(idToken: String, previous: JsonNode, now: Instant) {
+    override fun verify(idToken: String, previous: Credentials, received: Instant) {
         val keys = try { JWKSet.parse(request(HttpRequest.newBuilder(jwks).GET().build()).toString()) }
             catch (_: Exception) { fail("verification_unavailable") }
         try {
@@ -49,16 +56,16 @@ internal class OAuth(
                 (key.algorithm != null && key.algorithm != JWSAlgorithm.RS256) ||
                 !jwt.verify(RSASSAVerifier(key.toRSAPublicKey()))) fail("invalid_id_token")
             val claims = jwt.jwtClaimsSet
-            val clientId = previous.text("client_id")
+            val clientId = previous.clientId
             val azp = claims.getStringClaim("azp")
             if (claims.issuer != ISSUER || clientId !in claims.audience ||
-                claims.subject != previous.text("subject") ||
+                claims.subject != previous.subject ||
                 (azp != null && azp != clientId) || (claims.audience.size > 1 && azp != clientId)
             ) fail("identity_mismatch")
             val expires = claims.expirationTime?.toInstant() ?: fail("invalid_id_token")
             val issued = claims.issueTime?.toInstant() ?: fail("invalid_id_token")
-            if (!expires.isAfter(now.minusSeconds(30)) || issued.isAfter(now.plusSeconds(30)) ||
-                !expires.isAfter(issued) || claims.notBeforeTime?.toInstant()?.isAfter(now.plusSeconds(30)) == true
+            if (!expires.isAfter(received.minusSeconds(30)) || issued.isAfter(received.plusSeconds(30)) ||
+                !expires.isAfter(issued) || claims.notBeforeTime?.toInstant()?.isAfter(received.plusSeconds(30)) == true
             ) fail("invalid_id_token")
         } catch (e: Failure) { throw e }
         catch (_: Exception) { fail("invalid_id_token") }
