@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.env.ConfigurableEnvironment
 import org.springframework.core.env.StandardEnvironment
-import ru.itmo.clothesadvisor.accountservice.service.user.UserManagementService
+import ru.itmo.clothesadvisor.accountservice.adapter.http.user.UserManagementService
 
 @Configuration(proxyBeanMethods = false)
 internal class BootstrapAdminConfiguration {
