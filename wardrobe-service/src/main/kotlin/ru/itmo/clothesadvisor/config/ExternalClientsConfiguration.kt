@@ -5,12 +5,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
-import ru.itmo.clothesadvisor.client.account.AccountClientConfiguration
-import ru.itmo.clothesadvisor.client.account.AccountClientFactory
-import ru.itmo.clothesadvisor.client.account.AccountClientProperties
-import ru.itmo.clothesadvisor.client.account.BlockingAccountClient
-import ru.itmo.clothesadvisor.client.account.ReloadableAccountClient
-import ru.itmo.clothesadvisor.client.recommendation.RecommendationClientConfiguration
+import ru.itmo.clothesadvisor.adapter.account.AccountClientConfiguration
+import ru.itmo.clothesadvisor.adapter.account.AccountClientFactory
+import ru.itmo.clothesadvisor.adapter.account.AccountClientProperties
+import ru.itmo.clothesadvisor.adapter.account.BlockingAccountClient
+import ru.itmo.clothesadvisor.adapter.account.ReloadableAccountClient
+import ru.itmo.clothesadvisor.adapter.recommendation.RecommendationClientConfiguration
 
 @Configuration
 @Import(AccountClientConfiguration::class, BlockingAccountClient::class, LiveClientRefreshConfiguration::class,

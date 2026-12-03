@@ -11,6 +11,7 @@ internal class LocalPhotoBucket : AutoCloseable {
     val objects = ConcurrentHashMap<String, ByteArray>()
     val calls = AtomicInteger()
     @Volatile var beforeReply: (String) -> Unit = {}
+    @Volatile var afterReply: () -> Unit = {}
     @Volatile var unavailable = false
     private val executor = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -20,7 +21,16 @@ internal class LocalPhotoBucket : AutoCloseable {
     }
     val endpoint = "http://127.0.0.1:${server.address.port}"
 
-    private fun handle(exchange: HttpExchange) = exchange.use {
+    private fun handle(exchange: HttpExchange) {
+        val completed = afterReply
+        try {
+            reply(exchange)
+        } finally {
+            completed()
+        }
+    }
+
+    private fun reply(exchange: HttpExchange) = exchange.use {
         calls.incrementAndGet()
         val key = exchange.requestURI.path.removePrefix("/test-bucket/")
         beforeReply(exchange.requestMethod)
@@ -47,6 +57,7 @@ internal class LocalPhotoBucket : AutoCloseable {
         objects.clear()
         unavailable = false
         beforeReply = {}
+        afterReply = {}
     }
 
     override fun close() {

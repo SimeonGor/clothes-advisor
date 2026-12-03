@@ -6,9 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import ru.itmo.clothesadvisor.fileservice.client.iam.IAM_TOKEN_ENDPOINT
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenClient
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IAM_TOKEN_ENDPOINT
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenClient
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
 import tools.jackson.databind.json.JsonMapper
 
 @ConfigurationProperties("app.iam")

@@ -9,7 +9,7 @@ import org.springframework.web.reactive.result.method.HandlerMethodArgumentResol
 import org.springframework.web.reactive.result.method.annotation.ArgumentResolverConfigurer
 import org.springframework.web.server.ServerWebExchange
 import reactor.core.publisher.Mono
-import ru.itmo.clothesadvisor.dto.user.CurrentUser
+import ru.itmo.clothesadvisor.adapter.http.user.CurrentUser
 
 internal class CurrentUserArgumentResolver :
     HandlerMethodArgumentResolver {

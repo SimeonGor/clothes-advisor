@@ -40,10 +40,10 @@ Production-зависимостей на JAR другого бизнес-сер�
 
 Основные регрессионные сценарии:
 
-- [AccountClientTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/client/account/AccountClientTests.kt) и соседние timeout-тесты: недоступность, некорректный ответ, отказ без fallback, восстановление.
-- [WardrobeItemPhotoIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/controller/wardrobe/WardrobeItemPhotoIntegrationTests.kt): лимит до S3 и под блокировкой, конкурентные загрузки, удаление фото во время скачивания, rollback метаданных.
-- [OutfitRatingIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/controller/outfit/OutfitRatingIntegrationTests.kt): версии и история, гонки оценки/удаления, отзыв доступа во время ожидания блокировки.
-- [AiOutfitIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/controller/ai/AiOutfitIntegrationTests.kt) и [AiOutfitServiceTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/service/ai/AiOutfitServiceTests.kt): занятый слот до подготовки фото, отмена HTTP, повторные проверки пользователя, удаление кандидатов, полный rollback.
+- [AccountClientTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/account/AccountClientTests.kt) и соседние timeout-тесты: недоступность, некорректный ответ, отказ без fallback, восстановление.
+- [WardrobeItemPhotoIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/http/wardrobe/WardrobeItemPhotoIntegrationTests.kt): лимит до S3 и под блокировкой, конкурентные загрузки, удаление фото во время скачивания, rollback метаданных.
+- [OutfitRatingIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/http/outfit/OutfitRatingIntegrationTests.kt): версии и история, гонки оценки/удаления, отзыв доступа во время ожидания блокировки.
+- [AiOutfitIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/http/ai/AiOutfitIntegrationTests.kt) и [AiOutfitServiceTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/ai/AiOutfitServiceTests.kt): занятый слот до подготовки фото, отмена HTTP, повторные проверки пользователя, удаление кандидатов, полный rollback.
 - [AccountDataTransferTests](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/migration/AccountDataTransferTests.kt): сохранение строк и sequence, отказ непустой цели, ошибки переноса, сверка манифестов и снятие ровно пяти FK.
 - [RecommendationPayloadTests](../../wardrobe-service/src/transportTest/kotlin/ru/itmo/clothesadvisor/transport/RecommendationPayloadTests.kt): двадцать различных фото по 10 МБ через подготовку, Feign и декодер recommendation; проверяются все полученные байты.
 
@@ -66,7 +66,7 @@ Production-зависимостей на JAR другого бизнес-сер�
 
 ### Дополнение: Idempotency-Key, 23 октября
 
-Пройдены 405 тестов wardrobe, отдельный транспортный тест и 45 тестов React; `bootJar` и production-сборка frontend успешны. [IdempotencyIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/controller/IdempotencyIntegrationTests.kt) запускает HTTP-сервер и PostgreSQL: все шесть путей возвращают прежний ответ, текущие права перепроверяются, конкурентный запрос не загружает фото повторно, ошибка записи ответа откатывает ресурс. Состояния RUNNING/FAILED не запускают работу заново.
+Пройдены 405 тестов wardrobe, отдельный транспортный тест и 45 тестов React; `bootJar` и production-сборка frontend успешны. [IdempotencyIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/http/IdempotencyIntegrationTests.kt) запускает HTTP-сервер и PostgreSQL: все шесть путей возвращают прежний ответ, текущие права перепроверяются, конкурентный запрос не загружает фото повторно, ошибка записи ответа откатывает ресурс. Состояния RUNNING/FAILED не запускают работу заново.
 
 В браузере с локальным тестовым API проверены сохранение ключа после 503 и сообщение при последующем 409. Подтверждение новой попытки проверено компонентным тестом; браузерная автоматизация остановилась на нативном диалоге. S3, account и recommendation в новых серверных тестах подменены заглушками; реальные аккаунты и квота не использовались. PNG/SVG схем данных и AI отрисованы и просмотрены.
 

@@ -20,11 +20,14 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.test.util.ReflectionTestUtils
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenClient
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenClient
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.config.IamProperties
 import ru.itmo.clothesadvisor.fileservice.config.S3Properties
-import ru.itmo.clothesadvisor.fileservice.service.PhotoUploadService
+import ru.itmo.clothesadvisor.fileservice.application.CreateFile
+import ru.itmo.clothesadvisor.fileservice.application.ReadFile
+import ru.itmo.clothesadvisor.fileservice.application.port.FileMetadata
+import ru.itmo.clothesadvisor.fileservice.application.port.PhotoInspector
 import tools.jackson.databind.json.JsonMapper
 
 class FileServiceApplicationTests {
@@ -81,7 +84,10 @@ class FileServiceApplicationTests {
                     .isEqualTo("file-service")
                 assertThat(context.getBeansOfType(Clock::class.java)).hasSize(1)
                 assertThat(context.getBeansOfType(IamTokenProvider::class.java)).hasSize(1)
-                assertThat(context.getBeansOfType(PhotoUploadService::class.java)).hasSize(1)
+                assertThat(context.getBeansOfType(CreateFile::class.java)).hasSize(1)
+                assertThat(context.getBeansOfType(ReadFile::class.java)).hasSize(1)
+                assertThat(context.getBeansOfType(FileMetadata::class.java)).hasSize(1)
+                assertThat(context.getBeansOfType(PhotoInspector::class.java)).hasSize(1)
                 val storageProperties = context.getBean(S3Properties::class.java)
                 assertThat(storageProperties.endpoint)
                     .isEqualTo("http://127.0.0.1:${provider.address.port}")

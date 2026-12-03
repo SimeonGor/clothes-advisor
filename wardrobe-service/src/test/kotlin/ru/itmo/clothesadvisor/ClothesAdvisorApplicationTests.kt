@@ -17,8 +17,8 @@ import org.springframework.boot.health.registry.HealthContributorRegistry
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.ApplicationContext
-import ru.itmo.clothesadvisor.client.account.AccountClient
-import ru.itmo.clothesadvisor.client.recommendation.RecommendationClient
+import ru.itmo.clothesadvisor.adapter.account.AccountClient
+import ru.itmo.clothesadvisor.adapter.recommendation.RecommendationClient
 import ru.itmo.clothesadvisor.config.PostgresIntegrationTest
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)

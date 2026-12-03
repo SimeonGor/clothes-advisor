@@ -39,7 +39,7 @@ Account подписывает токен закрытым RSA-ключом. Gat
 
 Код этапа 03: [JwtConfiguration](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/JwtConfiguration.kt),
 [SecurityConfiguration](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/SecurityConfiguration.kt),
-[AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/AuthenticationService.kt).
+[AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/auth/AuthenticationService.kt).
 Срок токена по умолчанию — 15 минут; допустимое расхождение часов — 30 секунд. Проверка требует
 исходный `iat`: стандартный конвертер Spring способен восстановить его из `exp`.
 Отдельный HTTP-сценарий проверяет отсутствие `iat` у токена с близким сроком истечения.
@@ -94,8 +94,8 @@ Argon2id, а для PBKDF2 приводит указанный порог. Ст�
 Хеши нельзя возвращать даже администратору; пароль задаётся заново, а не восстанавливается.
 
 Код этапа 02: [PasswordConfiguration](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/PasswordConfiguration.kt),
-[PasswordService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/PasswordService.kt),
-[CredentialAuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/CredentialAuthenticationService.kt).
+[PasswordService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/security/PasswordService.kt),
+[Проверка учётных данных](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/application/Authentication.kt).
 Формат хеша содержит идентификатор параметров. Заглушка `!` и неизвестные форматы
 не принимаются; для такого аккаунта понадобится назначение пароля администратором.
 Эти сервисы используются при публичном входе через account-service.
@@ -106,9 +106,9 @@ Argon2id, а для PBKDF2 приводит указанный порог. Ст�
 Refresh-сессии решают другую задачу: выход запрещает дальнейшее обновление текущей
 сессии, смена пароля — всех сессий пользователя. Они не отзывают копии уже выданного JWT.
 
-Код этапа 04: [UserManagementService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/user/UserManagementService.kt)
+Код этапа 04: [UserManagementService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/user/UserManagementService.kt)
 хеширует пароль перед транзакцией, затем
-[AdminUserService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/user/AdminUserService.kt)
+[AdminUserService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/user/AdminUserService.kt)
 блокирует нужные записи и проверяет текущие права администратора.
 Первоначальный ADMIN настраивается через окружение; значения читаются как данные,
 без SpEL и подстановок Spring. Повторный запуск не меняет уже установленный пароль.
@@ -177,8 +177,8 @@ Cookie добавляет риск CSRF. Для POST входа, refresh и вы
 Источники: [OWASP: custom request headers](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html#employing-custom-request-headers-for-ajaxapi),
 [OWASP: session cookies](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookies).
 
-Код: [AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/AuthenticationService.kt),
-[AuthSessionRepository](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/repository/auth/AuthSessionRepository.kt),
+Код: [AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/auth/AuthenticationService.kt),
+[AuthSessionRepository](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/persistence/auth/AuthSessionRepository.kt),
 [миграция V3](../../account-service/src/main/resources/db/migration/V3__create_auth_sessions.sql).
 Ротация и смена пароля сначала блокируют запись пользователя. Отзыв при повторе
 refresh завершается коммитом, и только затем формируется 401; ошибка внутри
@@ -202,12 +202,12 @@ Refresh-сессии и первоначальная настройка ADMIN д
 
 | Что объяснить | Где смотреть |
 | --- | --- |
-| Подпись и проверки JWT | [JwtConfiguration account](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/JwtConfiguration.kt); [HTTP-проверки входа и токенов](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/controller/auth/AuthenticationIntegrationTests.kt) |
-| Защита маршрутов Gateway | [SecurityConfiguration Gateway](../../api-gateway/src/main/kotlin/ru/itmo/clothesadvisor/apigateway/SecurityConfiguration.kt); [тесты маршрутов и поддельных токенов](../../api-gateway/src/test/kotlin/ru/itmo/clothesadvisor/apigateway/GatewaySecurityIntegrationTests.kt) |
-| Текущая роль, блокировка и подмена ID | [SecurityConfiguration wardrobe](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/config/SecurityConfiguration.kt); [CurrentUserIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/controller/user/CurrentUserIntegrationTests.kt) |
-| Создание аккаунтов только ADMIN, пароль не возвращается | [AdminUserController](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/controller/user/AdminUserController.kt); [UserManagementIntegrationTests](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/controller/user/UserManagementIntegrationTests.kt) |
-| Хеширование паролей | [PasswordConfiguration](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/PasswordConfiguration.kt) и [PasswordService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/PasswordService.kt) |
-| Ротация, повтор refresh, выход и смена пароля | [AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/service/auth/AuthenticationService.kt); [RefreshSessionIntegrationTests](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/controller/auth/RefreshSessionIntegrationTests.kt) |
+| Подпись и проверки JWT | [JwtConfiguration account](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/JwtConfiguration.kt); [HTTP-проверки входа и токенов](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/auth/AuthenticationIntegrationTests.kt) |
+| Защита маршрутов Gateway | [SecurityConfiguration Gateway](../../api-gateway/src/main/kotlin/ru/itmo/clothesadvisor/apigateway/config/SecurityConfiguration.kt); [тесты маршрутов и поддельных токенов](../../api-gateway/src/test/kotlin/ru/itmo/clothesadvisor/apigateway/GatewaySecurityIntegrationTests.kt) |
+| Текущая роль, блокировка и подмена ID | [SecurityConfiguration wardrobe](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/config/SecurityConfiguration.kt); [CurrentUserIntegrationTests](../../wardrobe-service/src/test/kotlin/ru/itmo/clothesadvisor/adapter/http/user/CurrentUserIntegrationTests.kt) |
+| Создание аккаунтов только ADMIN, пароль не возвращается | [AdminUserController](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/user/AdminUserController.kt); [UserManagementIntegrationTests](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/user/UserManagementIntegrationTests.kt) |
+| Хеширование паролей | [PasswordConfiguration](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/config/PasswordConfiguration.kt) и [PasswordService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/security/PasswordService.kt) |
+| Ротация, повтор refresh, выход и смена пароля | [AuthenticationService](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/auth/AuthenticationService.kt); [RefreshSessionIntegrationTests](../../account-service/src/test/kotlin/ru/itmo/clothesadvisor/accountservice/adapter/http/auth/RefreshSessionIntegrationTests.kt) |
 | Вход в браузере и управление аккаунтами | [auth.ts](../../frontend/src/auth.ts), [app.tsx](../../frontend/src/app.tsx), [people.tsx](../../frontend/src/people.tsx) |
 
 После настройки и запуска Compose по [README](../../README.md) можно пройти такой сценарий:

@@ -10,6 +10,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
+import refresher.adapter.oauth.OAuth
+import refresher.adapter.persistence.FileAccessProjection
+import refresher.adapter.persistence.FileCredentialStore
+import refresher.adapter.persistence.Records
+import refresher.application.Refresher
+import refresher.domain.fail
 
 internal fun initializeTrust(privateRecords: Records, output: Records, configured: String): SSLContext? {
     if (configured.isBlank()) return null
@@ -47,7 +53,7 @@ fun main() {
         val builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NEVER)
         if (context != null) builder.sslContext(context)
-        val refresher = Refresher(privateRecords, output, OAuth(builder.build()))
+        val refresher = Refresher(FileCredentialStore(privateRecords), FileAccessProjection(output), OAuth(builder.build()))
         var previousStatus: String? = null
         while (!stopping.get()) {
             val status = refresher.cycle()
