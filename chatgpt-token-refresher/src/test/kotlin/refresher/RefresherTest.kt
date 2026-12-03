@@ -16,6 +16,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -29,6 +30,20 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import refresher.adapter.MAX_BYTES
+import refresher.adapter.json
+import refresher.adapter.oauth.OAuth
+import refresher.adapter.oauth.RESOURCE
+import refresher.adapter.persistence.FileAccessProjection
+import refresher.adapter.persistence.FileCredentialStore
+import refresher.adapter.persistence.Records
+import refresher.adapter.persistence.ownerDirectory
+import refresher.adapter.persistence.ownerFile
+import refresher.adapter.text
+import refresher.application.Refresher
+import refresher.domain.Failure
+import refresher.domain.ISSUER
+import refresher.domain.requiredScopes
 import tools.jackson.databind.JsonNode
 
 internal class RefresherTest {
@@ -85,7 +100,8 @@ internal class RefresherTest {
 
     @AfterEach fun stop() { server.stop(0); executor.shutdownNow() }
 
-    private fun refresher() = Refresher(privateRecords, output, OAuth(token = tokenUri, jwks = jwksUri), clock)
+    private fun refresher() = Refresher(FileCredentialStore(privateRecords), FileAccessProjection(output),
+        OAuth(token = tokenUri, jwks = jwksUri), clock)
     private fun success() = mapOf<String, Any>("access_token" to "new-access", "refresh_token" to "new-refresh",
         "token_type" to "Bearer", "expires_in" to 3600)
     private fun login(expires: Instant = clock.instant().plusSeconds(30), access: String = "old-access",
@@ -139,6 +155,37 @@ internal class RefresherTest {
         assertTrue(pendingSeenByJwks)
         assertEquals(response["id_token"], privateRecords.read("credentials.json")!!.text("id_token"))
         assertEquals(1, jwksCalls)
+    }
+
+    @Test fun `journal wire format preserves full response and hashes original credential extensions`() {
+        // given
+        login()
+        val original = privateRecords.read("credentials.json")!!
+        val extended = original.properties().associate { it.key to it.value } +
+            ("extension" to json.readTree("{\"nested\":[1,null,{\"value\":true}]}"))
+        privateRecords.write("credentials.json", extended)
+        val generation = MessageDigest.getInstance("SHA-256")
+            .digest(json.writeValueAsBytes(privateRecords.read("credentials.json")))
+            .joinToString("") { "%02x".format(it) }
+        response = success() + mapOf("id_token" to signed(), "provider_extension" to listOf(1, null, mapOf("a" to true)))
+        jwksStatus = 503
+        // when
+        assertEquals("verification_pending", refresher().cycle())
+        // then
+        val state = privateRecords.read("refresh-state.json")!!
+        val expected = json.valueToTree<JsonNode>(linkedMapOf("generation" to generation, "phase" to "pending",
+            "received_at" to clock.instant().toString(), "response" to response))
+        assertArrayEquals(json.writeValueAsBytes(expected), privateRecords.bytes("refresh-state.json"))
+        assertEquals(expected, state)
+        assertTrue(privateRecords.read("credentials.json")!!.has("extension"))
+        // when
+        jwksStatus = 200
+        assertEquals("refreshed", refresher().cycle())
+        // then: rotation keeps the existing exact credential schema, rather than copying extensions.
+        assertEquals(1, tokenCalls)
+        assertEquals(setOf("client_id", "issuer", "subject", "access_token", "refresh_token", "id_token", "scopes", "expires_at"),
+            privateRecords.read("credentials.json")!!.properties().map { it.key }.toSet())
+        assertNull(privateRecords.read("refresh-state.json"))
     }
 
     @ParameterizedTest

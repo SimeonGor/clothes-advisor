@@ -1,27 +1,24 @@
 package ru.itmo.clothesadvisor.transport
 
+import com.sun.net.httpserver.HttpServer
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.lang.management.ManagementFactory
 import java.math.BigDecimal
+import java.net.InetSocketAddress
+import java.nio.file.Files
 import java.time.Instant
 import java.util.Base64
-import java.nio.file.Files
-import java.net.InetSocketAddress
-import com.sun.net.httpserver.HttpServer
-import org.junit.jupiter.api.AfterAll
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import java.util.UUID
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.`when`
 import org.mockito.Mockito.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.refEq
 import org.mockito.Mockito.verify
-import org.mockito.Mockito.`when`
-import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -30,41 +27,44 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.context.annotation.Primary
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.SimpleTransactionStatus
-import ru.itmo.clothesadvisor.client.ai.OpenAiSelectionClient
-import ru.itmo.clothesadvisor.client.ai.SelectionGoal
-import ru.itmo.clothesadvisor.client.recommendation.RecommendationClient
+import ru.itmo.clothesadvisor.adapter.account.CurrentUserService
+import ru.itmo.clothesadvisor.adapter.account.UserRole
+import ru.itmo.clothesadvisor.adapter.ai.AiOutfitService
+import ru.itmo.clothesadvisor.adapter.ai.AiSelectionService
+import ru.itmo.clothesadvisor.adapter.http.ai.CreateAiOutfitRequest
+import ru.itmo.clothesadvisor.adapter.http.outfit.CreateOutfitRequest
+import ru.itmo.clothesadvisor.adapter.http.outfit.OutfitResponse
+import ru.itmo.clothesadvisor.adapter.http.outfit.OutfitWeatherDto
+import ru.itmo.clothesadvisor.adapter.http.user.CurrentUser
+import ru.itmo.clothesadvisor.adapter.http.wardrobe.WardrobeItemPhotoContent
+import ru.itmo.clothesadvisor.adapter.outfit.OutfitService
+import ru.itmo.clothesadvisor.adapter.persistence.preferences.StylePreferences
+import ru.itmo.clothesadvisor.adapter.persistence.preferences.StylePreferencesRepository
+import ru.itmo.clothesadvisor.adapter.persistence.wardrobe.WardrobeCategory
+import ru.itmo.clothesadvisor.adapter.persistence.wardrobe.WardrobeItem
+import ru.itmo.clothesadvisor.adapter.persistence.wardrobe.WardrobeItemPhoto
+import ru.itmo.clothesadvisor.adapter.persistence.wardrobe.WardrobeItemPhotoRepository
+import ru.itmo.clothesadvisor.adapter.persistence.wardrobe.WardrobeItemRepository
+import ru.itmo.clothesadvisor.adapter.persistence.weather.PrecipitationType
+import ru.itmo.clothesadvisor.adapter.persistence.weather.PrecipitationTypeRepository
+import ru.itmo.clothesadvisor.adapter.recommendation.RecommendationClient
+import ru.itmo.clothesadvisor.adapter.wardrobe.WardrobeItemPhotoService
 import ru.itmo.clothesadvisor.config.ExternalClientsConfiguration
-import ru.itmo.clothesadvisor.dto.ai.CreateAiOutfitRequest
-import ru.itmo.clothesadvisor.dto.ai.ItemSelectionRequest as ServerSelectionRequest
-import ru.itmo.clothesadvisor.dto.ai.ItemSelectionResponse as ServerSelectionResponse
-import ru.itmo.clothesadvisor.dto.ai.ItemSelectionWeather as ServerSelectionWeather
-import ru.itmo.clothesadvisor.dto.ai.ItemSelectionStylePreferences as ServerStylePreferences
-import ru.itmo.clothesadvisor.dto.outfit.CreateOutfitRequest
-import ru.itmo.clothesadvisor.dto.outfit.OutfitResponse
-import ru.itmo.clothesadvisor.dto.outfit.OutfitWeatherDto
-import ru.itmo.clothesadvisor.dto.user.CurrentUser
-import ru.itmo.clothesadvisor.dto.wardrobe.WardrobeItemPhotoContent
-import ru.itmo.clothesadvisor.model.outfit.OutfitSource
-import ru.itmo.clothesadvisor.model.preferences.StylePreferences
-import ru.itmo.clothesadvisor.repository.preferences.StylePreferencesRepository
-import ru.itmo.clothesadvisor.model.user.UserRole
-import ru.itmo.clothesadvisor.model.wardrobe.WardrobeCategory
-import ru.itmo.clothesadvisor.model.wardrobe.WardrobeItem
-import ru.itmo.clothesadvisor.model.wardrobe.WardrobeItemPhoto
-import ru.itmo.clothesadvisor.model.weather.PrecipitationType
+import ru.itmo.clothesadvisor.domain.outfit.OutfitSource
 import ru.itmo.clothesadvisor.recommendationservice.RecommendationServiceApplication
-import ru.itmo.clothesadvisor.repository.wardrobe.WardrobeItemPhotoRepository
-import ru.itmo.clothesadvisor.repository.wardrobe.WardrobeItemRepository
-import ru.itmo.clothesadvisor.repository.weather.PrecipitationTypeRepository
-import ru.itmo.clothesadvisor.service.ai.AiOutfitService
-import ru.itmo.clothesadvisor.service.ai.AiSelectionService
-import ru.itmo.clothesadvisor.service.outfit.OutfitService
-import ru.itmo.clothesadvisor.service.user.CurrentUserService
-import ru.itmo.clothesadvisor.service.wardrobe.WardrobeItemPhotoService
+import ru.itmo.clothesadvisor.recommendationservice.adapter.ai.OpenAiSelectionClient
+import ru.itmo.clothesadvisor.recommendationservice.adapter.http.ItemSelectionRequest as ServerSelectionRequest
+import ru.itmo.clothesadvisor.recommendationservice.adapter.http.ItemSelectionResponse as ServerSelectionResponse
+import ru.itmo.clothesadvisor.recommendationservice.adapter.http.ItemSelectionStylePreferences as ServerStylePreferences
+import ru.itmo.clothesadvisor.recommendationservice.adapter.http.ItemSelectionWeather as ServerSelectionWeather
+import ru.itmo.clothesadvisor.recommendationservice.application.port.SelectItems
+import ru.itmo.clothesadvisor.recommendationservice.domain.SelectionGoal
 
 @SpringBootTest(
     classes = [RecommendationServiceApplication::class],
@@ -76,6 +76,9 @@ import ru.itmo.clothesadvisor.service.wardrobe.WardrobeItemPhotoService
 class RecommendationPayloadTests {
     @TestConfiguration
     class TransportSecurity {
+        @Bean("syncSelectionProvider")
+        fun selectionProvider(client: OpenAiSelectionClient) = SelectItems(client::select)
+
         @Bean
         fun transportSecurity(http: org.springframework.security.config.web.server.ServerHttpSecurity) =
             http.csrf { it.disable() }.authorizeExchange { it.anyExchange().permitAll() }.build()
@@ -123,7 +126,7 @@ class RecommendationPayloadTests {
         candidateIds.forEach { id ->
             val photoId = id + 100
             val photo = WardrobeItemPhoto(
-                id, "photo-$id", "image/jpeg", 10_000_000, storedAt,
+                id, UUID.randomUUID(), "image/jpeg", 10_000_000, storedAt,
             ).apply { this.id = photoId }
             `when`(photos.findFirstByItemIdOrderByIdAsc(id)).thenReturn(photo)
             `when`(photos.findByIdAndItemIdAndItemOwnerId(photoId, id, 7)).thenReturn(photo)
@@ -176,8 +179,8 @@ class RecommendationPayloadTests {
                     users, items, photos, precipitation, preferences, content,
                     context.getBean(RecommendationClient::class.java), transactions, SimpleMeterRegistry(), "user",
                 ), outfits,
-                ru.itmo.clothesadvisor.service.idempotency.IdempotencyService(
-                    mock(ru.itmo.clothesadvisor.repository.idempotency.IdempotencyCommandRepository::class.java),
+                ru.itmo.clothesadvisor.adapter.idempotency.IdempotencyService(
+                    mock(ru.itmo.clothesadvisor.adapter.persistence.idempotency.IdempotencyCommandRepository::class.java),
                     tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build(), transactions,
                 ),
             )

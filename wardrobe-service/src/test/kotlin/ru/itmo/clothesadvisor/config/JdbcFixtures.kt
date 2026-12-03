@@ -1,16 +1,16 @@
 package ru.itmo.clothesadvisor.config
 
-import ru.itmo.clothesadvisor.model.wardrobe.WardrobeItemAvailability
+import ru.itmo.clothesadvisor.domain.wardrobe.WardrobeItemAvailability
 
 import java.math.BigDecimal
 import java.sql.Timestamp
 import org.assertj.core.api.Assertions.assertThat
 import org.springframework.jdbc.core.JdbcTemplate
-import ru.itmo.clothesadvisor.dto.account.AccountUserResponse
-import ru.itmo.clothesadvisor.dto.wardrobe.CreateWardrobeItemRequest
-import ru.itmo.clothesadvisor.dto.wardrobe.WardrobeItemResponse
-import ru.itmo.clothesadvisor.model.user.UserRole
-import ru.itmo.clothesadvisor.model.user.UserStatus
+import ru.itmo.clothesadvisor.adapter.account.AccountUserResponse
+import ru.itmo.clothesadvisor.adapter.http.wardrobe.CreateWardrobeItemRequest
+import ru.itmo.clothesadvisor.adapter.http.wardrobe.WardrobeItemResponse
+import ru.itmo.clothesadvisor.adapter.account.UserRole
+import ru.itmo.clothesadvisor.adapter.account.UserStatus
 
 internal fun JdbcTemplate.insertAccessGrant(ownerId: Long, stylistId: Long) {
     update("INSERT INTO access_grant (owner_id, stylist_id) VALUES (?, ?)", ownerId, stylistId)

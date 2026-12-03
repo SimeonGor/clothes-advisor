@@ -1,0 +1,28 @@
+@startuml layers
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam ArrowColor #52677F
+component "NotificationController\nHTTP" as http #FFF5DF
+component "KafkaEvents + DomainEvents\nПриём и разбор события" as listener #FFF5DF
+rectangle "Прикладной слой notification-service" {
+  component "NotificationInbox\nЛента и прочтение" as inbox #DDF0E5
+  component "DeliverNotification\nПолучатель и текст" as delivery #DDF0E5
+  component "Accounts" as accounts <<порт>>
+  component "Notifications" as notifications <<порт>>
+}
+component "ActiveAccount\nHTTP-клиент account-service" as client #EDF4FB
+component "PostgresNotifications\nR2DBC" as db #EDF4FB
+http --> inbox
+listener --> delivery
+inbox --> accounts
+inbox --> notifications
+delivery --> notifications
+client ..|> accounts
+db ..|> notifications
+@enduml

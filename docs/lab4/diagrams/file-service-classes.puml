@@ -1,0 +1,128 @@
+@startuml file-service-classes
+!pragma layout smetana
+title file-service · Хранение фотографий
+hide circle
+hide empty members
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 15
+skinparam titleFontSize 22
+skinparam classAttributeIconSize 0
+skinparam classBorderColor #52677F
+skinparam ArrowColor #52677F
+skinparam classFontStyle bold
+skinparam nodesep 35
+skinparam ranksep 44
+
+' HTTP
+interface FileApi << /api/files/{fileId} >> #FFF5DF {
+  +put(fileId: String, request: ServerHttpRequest): Mono<FileCreated>
+  +get(fileId: String): Mono<ResponseEntity<ByteArray>>
+}
+class FileController <<входной адаптер · WebFlux>> #FFF5DF
+class FileCreated <<ответ>> #FFF5DF {
+  fileId: UUID
+  contentType: String
+  sizeBytes: Long
+}
+FileApi <|.. FileController
+FileApi .right.> FileCreated
+
+' Прикладное ядро
+class CreateFile <<бизнес-логика · создание>> #DDF0E5 {
+  +suspend create(fileId: UUID, type: String,\n    bytes: ByteArray): FileObject
+  --
+  Запрещает перезапись по fileId.
+  validatePhotoSize проверяет размер файла
+  от 1 до 10 000 000 байт.
+}
+class ReadFile <<бизнес-логика · чтение>> #DDF0E5 {
+  +suspend read(fileId: UUID): StoredFile
+  --
+  Находит файл по ID и читает байты
+  по ключу из метаданных.
+}
+class StoredFile #DDF0E5 {
+  metadata: FileObject
+  bytes: ByteArray
+}
+ReadFile .right.> StoredFile
+
+interface PhotoInspector <<выходной порт>> #D0EEEE {
+  +suspend inspect(bytes: ByteArray): PhotoDetails
+}
+interface FileMetadata <<выходной порт>> #D0EEEE {
+  +suspend exists(fileId: UUID): Boolean
+  +suspend insertIfAbsent(fileId: UUID,\n    objectKey: String, contentType: String,\n    sizeBytes: Long): FileObject?
+  +suspend find(fileId: UUID): FileObject?
+}
+interface PhotoStorage <<выходной порт>> #D0EEEE {
+  +suspend put(key: String, contentType: String,\n    bytes: ByteArray)
+  +suspend get(key: String, sizeBytes: Long): ByteArray
+}
+class PhotoDetails <<правила проверки фото>> #F3EFFB {
+  width: Int
+  height: Int
+  +contentType(declaredContentType: String): String
+  --
+  Размеры положительны, формат совпадает
+  с заявленным Content-Type.
+}
+enum PhotoFormat #F3EFFB {
+  JPEG
+  PNG
+}
+class FileObject #F3EFFB {
+  fileId: UUID
+  objectKey: String
+  contentType: String
+  sizeBytes: Long
+  createdAt: Instant
+}
+PhotoDetails --> PhotoFormat : format
+FileController --> CreateFile : PUT
+FileController --> ReadFile : GET
+CreateFile --> PhotoInspector
+CreateFile --> FileMetadata
+CreateFile --> PhotoStorage
+ReadFile --> FileMetadata
+ReadFile --> PhotoStorage
+
+' Реализации выходных портов
+class ImageIoPhotoInspector <<выходной адаптер · ImageIO>> #EDF4FB
+class R2dbcFileMetadata <<выходной адаптер · PostgreSQL>> #EDF4FB
+class S3PhotoStorage <<выходной адаптер · Yandex S3>> #EDF4FB
+
+interface FileObjectRepository <<Spring Data R2DBC>> #EDF4FB {
+  +insert(fileId: UUID, objectKey: String,\n    contentType: String, sizeBytes: Long)\n    : Mono<FileObjectRow>
+}
+class FileObjectRow <<file_object>> #EDF4FB {
+  +toDomain(): FileObject
+}
+R2dbcFileMetadata --> FileObjectRepository
+FileObjectRepository ..> FileObjectRow
+interface "ReactiveCrudRepository<FileObjectRow, UUID>" as Crud <<Spring Data>> #EDF4FB
+FileObjectRepository --|> Crud
+class IamTokenProvider #EDF4FB {
+  -cachedToken: IamToken?
+  +accessToken(): String
+}
+class IamTokenClient #EDF4FB {
+  +issueToken(): IamToken
+}
+class IamToken #EDF4FB {
+  value: String
+  expiresAt: Instant
+}
+S3PhotoStorage --> IamTokenProvider
+IamTokenProvider --> IamTokenClient
+IamTokenClient ..> IamToken
+PhotoInspector <|.. ImageIoPhotoInspector
+FileMetadata <|.. R2dbcFileMetadata
+PhotoStorage <|.. S3PhotoStorage
+StoredFile ..> FileObject
+ImageIoPhotoInspector ..> PhotoDetails
+FileObjectRow ..> FileObject
+FileMetadata ..> FileObject
+@enduml

@@ -2,7 +2,6 @@ package ru.itmo.clothesadvisor.accountservice.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
@@ -19,13 +18,14 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 import org.springframework.web.server.ServerWebExchange
 import org.springframework.web.server.WebFilter
 import reactor.core.publisher.Mono
-import ru.itmo.clothesadvisor.accountservice.model.user.UserStatus
-import ru.itmo.clothesadvisor.accountservice.repository.user.AppUserRepository
+import ru.itmo.clothesadvisor.accountservice.adapter.http.auth.AuthenticationService
+import ru.itmo.clothesadvisor.accountservice.adapter.http.auth.InvalidCredentialsException
+import ru.itmo.clothesadvisor.accountservice.adapter.http.auth.RefreshCookie
 
 @Configuration
 internal class SecurityConfiguration {
     @Bean
-    fun accountSecurity(http: ServerHttpSecurity, users: AppUserRepository, cookies: RefreshCookie): SecurityWebFilterChain {
+    fun accountSecurity(http: ServerHttpSecurity, authentication: AuthenticationService, cookies: RefreshCookie): SecurityWebFilterChain {
         val authPaths = arrayOf("/api/auth/login", "/api/auth/refresh", "/api/auth/logout")
         val authPostMatcher = pathMatchers(HttpMethod.POST, *authPaths)
         val refreshMatcher = pathMatchers(HttpMethod.POST, "/api/auth/refresh")
@@ -73,15 +73,10 @@ internal class SecurityConfiguration {
                     .accessDeniedHandler { exchange, _ -> securityError(exchange, 403) }
                     .jwt { jwt ->
                         jwt.jwtAuthenticationConverter { token ->
-                            users.findById(token.subject!!.toLong())
-                                .onErrorMap(DataAccessException::class.java) {
-                                    AccountAuthenticationUnavailableException()
-                                }
-                                .switchIfEmpty(Mono.error(OAuth2AuthenticationException("invalid_token")))
-                                .map<AbstractAuthenticationToken> { user ->
-                                    val authorities = if (user.status == UserStatus.ACTIVE) {
-                                        listOf(SimpleGrantedAuthority("ROLE_${user.role}"))
-                                    } else emptyList()
+                            authentication.principal(token.subject!!.toLong())
+                                .onErrorMap(InvalidCredentialsException::class.java) { OAuth2AuthenticationException("invalid_token") }
+                                .map<AbstractAuthenticationToken> { principal ->
+                                    val authorities = principal.role?.let { listOf(SimpleGrantedAuthority("ROLE_$it")) } ?: emptyList()
                                     JwtAuthenticationToken(token, authorities)
                                 }
                         }
