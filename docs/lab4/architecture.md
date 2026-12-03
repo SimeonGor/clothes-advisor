@@ -39,7 +39,23 @@ Recommendation скачивает файлы своего сохранённог
 
 ## Слои и безопасность
 
+В сервисах с бизнес-логикой пакеты разделены по ответственности.
+
+| Пакет | Что в нём находится |
+| --- | --- |
+| `domain` | Предметные типы и правила, независимые от транспорта и хранения |
+| `application` | Сценарии работы с этими типами |
+| `application.port` | Интерфейсы внешних операций, которые нужны сценариям |
+| `adapter` | HTTP, Kafka, работа с БД и внешними сервисами |
+| `config` | Настройки и связывание компонентов Spring |
+
+Зависимости направлены к сценариям и предметным типам. Например, [CreateFile](../../file-service/src/main/kotlin/ru/itmo/clothesadvisor/fileservice/application/CreateFile.kt) обращается к [PhotoStorage](../../file-service/src/main/kotlin/ru/itmo/clothesadvisor/fileservice/application/port/PhotoStorage.kt). Детали S3 знает [S3PhotoStorage](../../file-service/src/main/kotlin/ru/itmo/clothesadvisor/fileservice/adapter/storage/S3PhotoStorage.kt). В инфраструктурных сервисах вроде Eureka оставлены только необходимые пакеты.
+
+При обновлении wardrobe вместе с приложением нужно доставить его [конфигурацию](../../config-repository/wardrobe-service/application.yml). В настройках Circuit Breaker указаны полные имена классов. При откате верните и соответствующую версию YAML.
+
 В `file-service` HTTP-контроллер передаёт PUT сценарию `CreateFile`, а GET — `ReadFile`. Сценарии зависят от трёх портов. `FileMetadata` читает и записывает метаданные, `PhotoInspector` определяет формат и размеры изображения, `PhotoStorage` загружает и скачивает байты. Эти порты реализуют адаптеры Spring Data R2DBC, ImageIO и Yandex Object Storage. Spring связывает их в `FileUseCaseConfiguration`.
+
+[Диаграмма классов file-service](diagrams/file-service-classes.svg) · [PlantUML](diagrams/file-service-classes.puml)
 
 Сценарии и порты используют `suspend` и возвращают обычные типы Kotlin. HTTP-адаптер связывает их с WebFlux, а адаптер метаданных ожидает ответ R2DBC без блокировки потока. Адаптеры ImageIO и S3 выполняют блокирующую работу в `boundedElastic`. Выбор потока остаётся рядом с операцией, которой он нужен.
 
@@ -47,17 +63,21 @@ Recommendation скачивает файлы своего сохранённог
 
 File-service принимает внутренние PUT/GET по `fileId` со служебной аутентификацией HTTP Basic. Метаданные записываются в собственную PostgreSQL через R2DBC. Для каждой попытки PUT сервис создаёт отдельный ключ объекта S3. Если две загрузки проходят одновременно, уникальность `file_id` в БД определяет, какие байты будут доступны при GET. Объект проигравшей попытки может остаться в S3. Wardrobe проверяет права пользователя, находит `fileId` по публичному `photoId` и обращается к file-service со своим служебным паролем. Ключ Яндекса для получения IAM-токена смонтирован только в file-service.
 
-Один Gradle-модуль на сервис; технические пакеты с предметными подпакетами. Контроллеры и Kafka-listeners переводят транспортные DTO в запрос сценария. Сервисы определяют бизнес-решения; repository/client/storage скрывают SQL, брокер, HTTP и S3. Интерфейсы нужны на границах внешних зависимостей, а не для каждого класса. Отдельные core/runtime-модули не вводятся.
+У каждого сервиса свой Gradle-модуль. Прикладной сценарий задаёт порядок действий и объявляет порты для работы с внешними данными. Адаптеры реализуют эти порты. Например, в account сценарий обновления сессии определяет, когда заменить refresh-токен и когда отозвать сессию. Адаптер R2DBC отвечает за блокировку записей и транзакцию. [Сценарии аутентификации](../../account-service/src/main/kotlin/ru/itmo/clothesadvisor/accountservice/application/Authentication.kt)
 
-В recommendation сценарий `ItemSelectionService` использует `ItemSelectionProvider`, реализованный клиентом OpenAI. Цель подбора и причины ошибок находятся в модели; HTTP-статусы и коды ответа назначает контроллер. Аналогично причины отказа при проверке фотографий wardrobe преобразуются в HTTP-ответ в `WardrobeItemExceptionHandler`.
+В recommendation отдельно проверяются вход подбора, повторная доставка задания и результат вызова AI. Перед отправкой запроса сценарий требует подтвердить переход задания в состояние выполнения. Доступ к PostgreSQL, чтение фотографий и протокол OpenAI сосредоточены в адаптерах. [Исполнение задания](../../recommendation-service/src/main/kotlin/ru/itmo/clothesadvisor/recommendationservice/application/ExecuteRecommendation.kt)
 
 Для синхронного подбора wardrobe получает изображения из file-service и передаёт их в recommendation. Для фоновых заданий предусмотрен отдельный контракт со ссылками на файлы.
 
-На схеме показан сервис уведомлений. Kafka-обработчик получает адресата и текст события через `DomainEvents`. Запросы из HTTP и сохранение событий используют один интерфейс `Notifications`, который адаптер `PostgresNotifications` реализует через R2DBC. При недоступности БД обработчик возвращает ошибку и оставляет запись Kafka для повторной доставки.
+В сервисе уведомлений HTTP-контроллер передаёт запрос в `NotificationInbox`: сценарий проверяет активность пользователя через порт `Accounts` и обращается к его ленте. Для входящих сообщений `DomainEvents` разбирает формат Kafka-события, а `DeliverNotification` выбирает получателя, текст и ссылку. Оба сценария работают с портом `Notifications`. Его реализация `PostgresNotifications` использует R2DBC. При ошибке записи обработчик Kafka оставляет сообщение для повторной доставки.
 
 ![Зависимости в сервисе уведомлений](diagrams/layers.png)
 
-JDBC-транзакция wardrobe целиком выполняется вне event loop на выделенном boundedElastic-пути. R2DBC-сценарии остаются реактивными. Сетевой вызов не удерживает локальную транзакцию; предварительное разрешение не отменяет финальную проверку данных.
+В wardrobe сценарий изменения вещи сверяет версию, пропускает обновление при неизменных данных и передаёт прежнее состояние в историю. JDBC-адаптер выполняет обновление и запись истории на одном потоке в одной транзакции. [Изменение вещи](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/application/wardrobe/WardrobeItems.kt)
+
+При скачивании фотографии запрос в file-service проходит за пределами JDBC-транзакции. Wardrobe перепроверяет привязку файла, а перед выдачей байтов повторно проверяет права запрашивающего. Например, если владелец успел отозвать доступ стилиста, стилист не получит фотографию. [Чтение файла](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/application/wardrobe/ItemPhotos.kt) · [Проверка прав до и после скачивания](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/application/wardrobe/GuardedDownload.kt)
+
+В утилите обновления токена правила восстановления после сбоя отделены от формата файла, блокировки и OAuth-клиента. В Config Server сценарий запоминает версию конфигурации после успешной публикации события. Доступ к каталогу и отправку в Spring Cloud Bus выполняют адаптеры. Gateway проверяет JWT и маршрутизирует запросы средствами Spring Security и Spring Cloud Gateway. Eureka отвечает за регистрацию и обнаружение сервисов. [Обновление токена](../../chatgpt-token-refresher/src/main/kotlin/refresher/application/Refresher.kt) · [Обновление конфигурации](../../config-server/src/main/kotlin/ru/itmo/clothesadvisor/configserver/application/ReconcileNativeConfiguration.kt)
 
 Снаружи доступны только Gateway и защищённая конфигурацией Eureka; backend, БД и Kafka остаются во внутренних Compose-сетях. Пользовательские API проверяют JWT и текущие права. File-service и новый обратный API принимают отдельные сервисные credentials, не пользовательский JWT; Gateway эти маршруты не публикует. Владение Docker-хостом не входит в эту границу доверия.
 
@@ -78,6 +98,6 @@ Kafka ACL разделяет публикацию и чтение по серв�
 
 ## Основания
 
-Исходный код исследован на `lab3`, `efb64b4cdf27ec9e1a79c3f24e7492c8e51de654`. Ключевые файлы: [AI-сценарий](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/service/ai/AiSelectionService.kt), [идемпотентность](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/service/idempotency/IdempotencyService.kt), [фотографии](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/service/wardrobe/WardrobeItemPhotoService.kt), [AI-клиент](../../recommendation-service/src/main/kotlin/ru/itmo/clothesadvisor/client/ai/OpenAiSelectionClient.kt).
+Исходный код исследован на `lab3`, `efb64b4cdf27ec9e1a79c3f24e7492c8e51de654`. Ключевые файлы: [AI-сценарий](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/adapter/ai/AiSelectionService.kt), [идемпотентность](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/adapter/idempotency/IdempotencyService.kt), [фотографии](../../wardrobe-service/src/main/kotlin/ru/itmo/clothesadvisor/adapter/wardrobe/WardrobeItemPhotoService.kt), [AI-клиент](../../recommendation-service/src/main/kotlin/ru/itmo/clothesadvisor/recommendationservice/adapter/ai/OpenAiSelectionClient.kt).
 
 Требования: [ЛР4](https://github.com/Discipliny/highload_systems#лабораторная-работа-4). Гарантии доставки: [Kafka](https://kafka.apache.org/41/design/design/#message-delivery-semantics). Публикация после локального commit: [transactional outbox](https://spring.io/blog/2023/10/24/a-use-case-for-transactions-adapting-to-transactional-outbox-pattern/).

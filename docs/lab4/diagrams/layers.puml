@@ -8,17 +8,21 @@ skinparam componentStyle rectangle
 skinparam nodesep 40
 skinparam ranksep 50
 skinparam ArrowColor #52677F
-rectangle "notification-service" {
-  component "NotificationController\nЛента и отметка о прочтении" as http #FFF5DF
-  component "KafkaEvents\nДоставка одной записи" as listener #FFF5DF
-  component "ActiveAccount\nПроверка пользователя" as account #EDF4FB
-  component "DomainEvents\nРазбор события и выбор адресата" as events #DDF0E5
-  interface "Notifications" as storage
-  component "PostgresNotifications\nSQL через R2DBC" as repo #EDF4FB
+component "NotificationController\nHTTP" as http #FFF5DF
+component "KafkaEvents + DomainEvents\nПриём и разбор события" as listener #FFF5DF
+rectangle "Прикладной слой notification-service" {
+  component "NotificationInbox\nЛента и прочтение" as inbox #DDF0E5
+  component "DeliverNotification\nПолучатель и текст" as delivery #DDF0E5
+  component "Accounts" as accounts <<порт>>
+  component "Notifications" as notifications <<порт>>
 }
-http --> account : проверяет статус
-http --> storage : читает или отмечает
-listener --> events : определяет уведомление
-listener --> storage : сохраняет или отклоняет
-repo ..|> storage
+component "ActiveAccount\nHTTP-клиент account-service" as client #EDF4FB
+component "PostgresNotifications\nR2DBC" as db #EDF4FB
+http --> inbox
+listener --> delivery
+inbox --> accounts
+inbox --> notifications
+delivery --> notifications
+client ..|> accounts
+db ..|> notifications
 @enduml
