@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.client.iam
+package ru.itmo.clothesadvisor.fileservice.adapter.iam
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer

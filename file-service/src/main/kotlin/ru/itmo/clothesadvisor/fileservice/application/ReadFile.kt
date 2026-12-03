@@ -4,7 +4,7 @@ import java.util.UUID
 import ru.itmo.clothesadvisor.fileservice.application.port.FileMetadata
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorage
 import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
-import ru.itmo.clothesadvisor.fileservice.model.FileObject
+import ru.itmo.clothesadvisor.fileservice.domain.FileObject
 
 internal class ReadFile(private val files: FileMetadata, private val storage: PhotoStorage) {
     suspend fun read(fileId: UUID): StoredFile {

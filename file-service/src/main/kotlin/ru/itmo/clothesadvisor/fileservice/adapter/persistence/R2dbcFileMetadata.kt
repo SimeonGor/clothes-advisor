@@ -1,11 +1,11 @@
-package ru.itmo.clothesadvisor.fileservice.repository
+package ru.itmo.clothesadvisor.fileservice.adapter.persistence
 
 import java.util.UUID
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.springframework.stereotype.Repository
 import ru.itmo.clothesadvisor.fileservice.application.port.FileMetadata
-import ru.itmo.clothesadvisor.fileservice.model.FileObject
+import ru.itmo.clothesadvisor.fileservice.domain.FileObject
 
 @Repository
 internal class R2dbcFileMetadata(private val repository: FileObjectRepository) : FileMetadata {

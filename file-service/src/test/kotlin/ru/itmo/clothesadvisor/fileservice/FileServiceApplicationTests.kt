@@ -20,8 +20,8 @@ import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.test.util.ReflectionTestUtils
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenClient
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenClient
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.config.IamProperties
 import ru.itmo.clothesadvisor.fileservice.config.S3Properties
 import ru.itmo.clothesadvisor.fileservice.application.CreateFile

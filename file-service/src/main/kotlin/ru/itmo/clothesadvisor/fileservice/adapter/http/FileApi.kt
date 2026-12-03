@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.controller
+package ru.itmo.clothesadvisor.fileservice.adapter.http
 
 import java.util.UUID
 import org.springframework.http.HttpStatus

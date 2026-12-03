@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.controller
+package ru.itmo.clothesadvisor.fileservice.adapter.http
 
 import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DataBufferLimitException
@@ -6,8 +6,8 @@ import org.springframework.core.io.buffer.DataBufferUtils
 import reactor.core.publisher.Flux
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Operators
-import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
-import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
+import ru.itmo.clothesadvisor.fileservice.domain.InvalidPhotoException
+import ru.itmo.clothesadvisor.fileservice.domain.MAX_PHOTO_BYTES
 
 internal fun readFileBody(body: Flux<DataBuffer>): Mono<ByteArray> =
     DataBufferUtils.join(body, MAX_PHOTO_BYTES)

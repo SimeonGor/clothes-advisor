@@ -4,8 +4,8 @@ import java.util.UUID
 import ru.itmo.clothesadvisor.fileservice.application.port.FileMetadata
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoInspector
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorage
-import ru.itmo.clothesadvisor.fileservice.model.FileObject
-import ru.itmo.clothesadvisor.fileservice.model.validatePhotoSize
+import ru.itmo.clothesadvisor.fileservice.domain.FileObject
+import ru.itmo.clothesadvisor.fileservice.domain.validatePhotoSize
 
 internal class CreateFile(
     private val files: FileMetadata,

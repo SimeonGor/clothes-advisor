@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.storage
+package ru.itmo.clothesadvisor.fileservice.adapter.storage
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
@@ -37,11 +37,11 @@ import org.slf4j.LoggerFactory
 import reactor.core.publisher.Hooks
 import reactor.core.scheduler.Schedulers
 import reactor.util.context.Context
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenUnavailableException
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenUnavailableException
 import ru.itmo.clothesadvisor.fileservice.config.S3Configuration
 import ru.itmo.clothesadvisor.fileservice.config.S3Properties
-import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
+import ru.itmo.clothesadvisor.fileservice.domain.MAX_PHOTO_BYTES
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorageUnavailableException
 import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
 

@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.model
+package ru.itmo.clothesadvisor.fileservice.domain
 
 internal const val MAX_PHOTO_BYTES = 10_000_000
 

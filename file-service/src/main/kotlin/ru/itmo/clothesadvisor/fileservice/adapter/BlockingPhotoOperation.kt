@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.storage
+package ru.itmo.clothesadvisor.fileservice.adapter
 
 import kotlinx.coroutines.reactor.awaitSingle
 import reactor.core.publisher.Mono

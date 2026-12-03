@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
-import ru.itmo.clothesadvisor.fileservice.storage.S3PhotoStorage
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.adapter.storage.S3PhotoStorage
 import tools.jackson.databind.json.JsonMapper
 
 class S3ConfigurationTests {

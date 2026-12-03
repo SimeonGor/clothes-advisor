@@ -1,7 +1,7 @@
 package ru.itmo.clothesadvisor.fileservice.application.port
 
 import java.util.UUID
-import ru.itmo.clothesadvisor.fileservice.model.FileObject
+import ru.itmo.clothesadvisor.fileservice.domain.FileObject
 
 internal interface FileMetadata {
     suspend fun exists(fileId: UUID): Boolean

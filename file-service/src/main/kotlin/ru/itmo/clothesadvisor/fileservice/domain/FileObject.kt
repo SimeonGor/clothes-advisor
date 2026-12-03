@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.model
+package ru.itmo.clothesadvisor.fileservice.domain
 
 import java.time.Instant
 import java.util.UUID

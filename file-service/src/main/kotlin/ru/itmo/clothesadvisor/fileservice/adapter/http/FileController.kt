@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.controller
+package ru.itmo.clothesadvisor.fileservice.adapter.http
 
 import java.util.UUID
 import kotlinx.coroutines.reactor.mono
@@ -11,8 +11,8 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import reactor.core.publisher.Mono
-import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
-import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
+import ru.itmo.clothesadvisor.fileservice.domain.InvalidPhotoException
+import ru.itmo.clothesadvisor.fileservice.domain.MAX_PHOTO_BYTES
 import ru.itmo.clothesadvisor.fileservice.application.CreateFile
 import ru.itmo.clothesadvisor.fileservice.application.FileAlreadyExistsException
 import ru.itmo.clothesadvisor.fileservice.application.ReadFile

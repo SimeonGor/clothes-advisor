@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.storage
+package ru.itmo.clothesadvisor.fileservice.adapter.storage
 
 import java.net.URI
 import java.net.URLEncoder
@@ -15,12 +15,13 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
-import ru.itmo.clothesadvisor.fileservice.config.S3Properties
-import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
+import ru.itmo.clothesadvisor.fileservice.adapter.blockingPhotoOperation
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorage
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorageUnavailableException
 import ru.itmo.clothesadvisor.fileservice.application.port.StoredPhotoNotFoundException
+import ru.itmo.clothesadvisor.fileservice.config.S3Properties
+import ru.itmo.clothesadvisor.fileservice.domain.MAX_PHOTO_BYTES
 
 private const val MAX_DISCARDED_RESPONSE_BYTES = 64 * 1024L
 private const val MAX_REQUEST_ID_LENGTH = 128

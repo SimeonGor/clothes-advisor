@@ -37,10 +37,10 @@ import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
 import org.springframework.r2dbc.core.DatabaseClient
-import ru.itmo.clothesadvisor.fileservice.client.iam.IamTokenProvider
-import ru.itmo.clothesadvisor.fileservice.model.MAX_PHOTO_BYTES
-import ru.itmo.clothesadvisor.fileservice.repository.FileObjectRepository
-import ru.itmo.clothesadvisor.fileservice.storage.S3PhotoStorage
+import ru.itmo.clothesadvisor.fileservice.adapter.iam.IamTokenProvider
+import ru.itmo.clothesadvisor.fileservice.domain.MAX_PHOTO_BYTES
+import ru.itmo.clothesadvisor.fileservice.adapter.persistence.FileObjectRepository
+import ru.itmo.clothesadvisor.fileservice.adapter.storage.S3PhotoStorage
 import tools.jackson.databind.json.JsonMapper
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

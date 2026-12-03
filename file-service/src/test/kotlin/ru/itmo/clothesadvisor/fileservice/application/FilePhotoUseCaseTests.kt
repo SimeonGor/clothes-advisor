@@ -16,11 +16,11 @@ import kotlinx.coroutines.runBlocking
 import ru.itmo.clothesadvisor.fileservice.application.port.FileMetadata
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoInspector
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoStorage
-import ru.itmo.clothesadvisor.fileservice.model.FileObject
-import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
-import ru.itmo.clothesadvisor.fileservice.model.PhotoDetails
-import ru.itmo.clothesadvisor.fileservice.model.PhotoFormat
-import ru.itmo.clothesadvisor.fileservice.storage.ImageIoPhotoInspector
+import ru.itmo.clothesadvisor.fileservice.domain.FileObject
+import ru.itmo.clothesadvisor.fileservice.domain.InvalidPhotoException
+import ru.itmo.clothesadvisor.fileservice.domain.PhotoDetails
+import ru.itmo.clothesadvisor.fileservice.domain.PhotoFormat
+import ru.itmo.clothesadvisor.fileservice.adapter.image.ImageIoPhotoInspector
 
 class FilePhotoUseCaseTests {
     private val storage = mock(PhotoStorage::class.java)

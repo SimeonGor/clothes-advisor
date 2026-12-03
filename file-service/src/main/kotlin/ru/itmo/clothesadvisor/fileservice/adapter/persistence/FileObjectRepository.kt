@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.repository
+package ru.itmo.clothesadvisor.fileservice.adapter.persistence
 
 import java.util.UUID
 import org.springframework.data.r2dbc.repository.Query

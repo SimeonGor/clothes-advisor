@@ -1,13 +1,14 @@
-package ru.itmo.clothesadvisor.fileservice.storage
+package ru.itmo.clothesadvisor.fileservice.adapter.image
 
 import java.io.IOException
 import javax.imageio.ImageIO
 import javax.imageio.stream.MemoryCacheImageInputStream
 import org.springframework.stereotype.Component
+import ru.itmo.clothesadvisor.fileservice.adapter.blockingPhotoOperation
 import ru.itmo.clothesadvisor.fileservice.application.port.PhotoInspector
-import ru.itmo.clothesadvisor.fileservice.model.InvalidPhotoException
-import ru.itmo.clothesadvisor.fileservice.model.PhotoDetails
-import ru.itmo.clothesadvisor.fileservice.model.PhotoFormat
+import ru.itmo.clothesadvisor.fileservice.domain.InvalidPhotoException
+import ru.itmo.clothesadvisor.fileservice.domain.PhotoDetails
+import ru.itmo.clothesadvisor.fileservice.domain.PhotoFormat
 
 @Component
 internal class ImageIoPhotoInspector : PhotoInspector {

@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.fileservice.client.iam
+package ru.itmo.clothesadvisor.fileservice.adapter.iam
 
 import java.time.Clock
 import java.time.Duration
