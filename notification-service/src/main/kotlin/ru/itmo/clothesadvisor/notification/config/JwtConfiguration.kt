@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.config
 
 import java.time.Clock
 import java.time.Duration

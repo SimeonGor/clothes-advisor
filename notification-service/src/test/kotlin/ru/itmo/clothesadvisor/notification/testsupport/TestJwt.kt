@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.testsupport
 
 import com.nimbusds.jose.JWSAlgorithm
 import com.nimbusds.jose.JWSHeader
@@ -12,6 +12,7 @@ import java.security.interfaces.RSAPrivateKey
 import java.time.Instant
 import java.util.Base64
 import java.util.Date
+import ru.itmo.clothesadvisor.notification.config.JwtConfiguration
 
 internal object TestJwt {
     val keyPair: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()

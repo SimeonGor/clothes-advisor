@@ -1,10 +1,13 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.adapter.messaging
 
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.UUID
 import org.springframework.stereotype.Component
+import ru.itmo.clothesadvisor.notification.domain.JobOutcome
+import ru.itmo.clothesadvisor.notification.domain.NotificationAction
+import ru.itmo.clothesadvisor.notification.domain.NotificationEvent
 import tools.jackson.core.JacksonException
 import tools.jackson.core.StreamReadFeature
 import tools.jackson.databind.DeserializationFeature
@@ -32,7 +35,7 @@ internal class DomainEvents {
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
         .build()
 
-    fun notification(topic: String, body: ByteArray?): NewNotification {
+    fun decode(topic: String, body: ByteArray?): NotificationEvent {
         try {
             val event = json.readTree(body ?: throw InvalidDomainEvent())
             if (event.id("schemaVersion") != 1L) throw InvalidDomainEvent(RejectionReason.UNSUPPORTED_VERSION)
@@ -45,55 +48,47 @@ internal class DomainEvents {
             }
             val payload = event.path("payload")
             val owner = payload.id("ownerId")
-            fun build(recipient: Long, message: String, resource: NotificationResource?) =
-                NewNotification(eventId, recipient, type, message, resource, occurredAt)
-
-            return when (topic) {
+            val action = when (topic) {
                 ACCESS -> {
                     val stylist = payload.id("stylistId")
                     when (type) {
-                        "AccessGranted" -> build(stylist, "Вам предоставили доступ к гардеробу.",
-                            NotificationResource("CLIENT", owner.toString()))
-                        "AccessRevoked" -> build(stylist, "Доступ к гардеробу отозван.", null)
+                        "AccessGranted" -> NotificationAction.AccessGranted(stylist)
+                        "AccessRevoked" -> NotificationAction.AccessRevoked(stylist)
                         else -> throw InvalidDomainEvent()
                     }
                 }
                 REQUESTS -> {
                     val requestId = payload.id("requestId")
                     when (type) {
-                        "StylistRequestCreated", "StylistRequestCancelled" -> {
-                            val message = if (type == "StylistRequestCreated") "Получен запрос на подбор образа."
-                                else "Запрос на подбор образа отменён."
-                            build(payload.id("stylistId"), message, NotificationResource("CLIENT_REQUEST", "$owner/$requestId"))
-                        }
-                        "StylistRequestAnswered" -> build(owner, "Стилист ответил на ваш запрос.",
-                            NotificationResource("STYLIST_REQUEST", requestId.toString()))
+                        "StylistRequestCreated" -> NotificationAction.RequestCreated(payload.id("stylistId"), requestId)
+                        "StylistRequestCancelled" -> NotificationAction.RequestCancelled(payload.id("stylistId"), requestId)
+                        "StylistRequestAnswered" -> NotificationAction.RequestAnswered(requestId)
                         else -> throw InvalidDomainEvent()
                     }
                 }
                 OUTFITS, RATINGS -> {
-                    val message = when (topic to type) {
-                        OUTFITS to "StylistOutfitCreated" -> "Стилист добавил образ."
-                        RATINGS to "OutfitRatingChanged" -> "У вашего образа изменилась оценка."
-                        RATINGS to "OutfitRatingWithdrawn" -> "Оценка вашего образа отозвана."
+                    when (topic to type) {
+                        OUTFITS to "StylistOutfitCreated" -> NotificationAction.OutfitCreated(payload.id("outfitId"))
+                        RATINGS to "OutfitRatingChanged" -> NotificationAction.RatingChanged(payload.id("outfitId"))
+                        RATINGS to "OutfitRatingWithdrawn" -> NotificationAction.RatingWithdrawn(payload.id("outfitId"))
                         else -> throw InvalidDomainEvent()
                     }
-                    build(owner, message, NotificationResource("OUTFIT", payload.id("outfitId").toString()))
                 }
                 JOBS -> {
                     if (type != "AiJobFinalized" || LocalDate.parse(payload.text("requestMonth")).dayOfMonth != 1) {
                         throw InvalidDomainEvent()
                     }
-                    val message = when (payload.text("applicationOutcome")) {
-                        "SUCCEEDED" -> "AI-подбор завершён."
-                        "FAILED" -> "AI-подбор не удался."
-                        "UNKNOWN" -> "Результат AI-подбора неизвестен."
+                    val outcome = when (payload.text("applicationOutcome")) {
+                        "SUCCEEDED" -> JobOutcome.SUCCEEDED
+                        "FAILED" -> JobOutcome.FAILED
+                        "UNKNOWN" -> JobOutcome.UNKNOWN
                         else -> throw InvalidDomainEvent()
                     }
-                    build(owner, message, NotificationResource("AI_JOB", uuid(payload.text("requestId")).toString()))
+                    NotificationAction.JobFinalized(uuid(payload.text("requestId")), outcome)
                 }
                 else -> throw InvalidDomainEvent()
             }
+            return NotificationEvent(eventId, occurredAt, owner, action)
         } catch (_: JacksonException) {
             throw InvalidDomainEvent()
         } catch (_: DateTimeParseException) {

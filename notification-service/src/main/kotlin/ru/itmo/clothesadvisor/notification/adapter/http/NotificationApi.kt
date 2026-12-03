@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.adapter.http
 
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.headers.Header
@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import reactor.core.publisher.Mono
+import ru.itmo.clothesadvisor.notification.domain.Notification
 
 @Tag(name = "Уведомления", description = "Уведомления активного владельца JWT.")
 @RequestMapping("/api/me/notifications")

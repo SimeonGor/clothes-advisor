@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.adapter.http
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
@@ -23,6 +23,14 @@ import org.springframework.dao.DataAccessException
 import org.springframework.r2dbc.core.DatabaseClient
 import org.testcontainers.postgresql.PostgreSQLContainer
 import tools.jackson.databind.json.JsonMapper
+import ru.itmo.clothesadvisor.notification.NotificationApplication
+import ru.itmo.clothesadvisor.notification.adapter.messaging.ACCESS
+import ru.itmo.clothesadvisor.notification.adapter.messaging.JOBS
+import ru.itmo.clothesadvisor.notification.adapter.messaging.KafkaEvents
+import ru.itmo.clothesadvisor.notification.adapter.messaging.OUTFITS
+import ru.itmo.clothesadvisor.notification.adapter.messaging.RATINGS
+import ru.itmo.clothesadvisor.notification.adapter.messaging.REQUESTS
+import ru.itmo.clothesadvisor.notification.testsupport.TestJwt
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NotificationIntegrationTests {

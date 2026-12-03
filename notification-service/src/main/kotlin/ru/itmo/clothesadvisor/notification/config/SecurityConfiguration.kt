@@ -1,4 +1,4 @@
-package ru.itmo.clothesadvisor.notification
+package ru.itmo.clothesadvisor.notification.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
