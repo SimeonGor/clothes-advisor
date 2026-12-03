@@ -16,11 +16,11 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.core.env.MapPropertySource
 import reactor.core.publisher.Mono
-import ru.itmo.clothesadvisor.client.account.AccountClient
-import ru.itmo.clothesadvisor.client.account.AccountClientFactory
-import ru.itmo.clothesadvisor.client.account.AccountClientProperties
-import ru.itmo.clothesadvisor.client.account.ReloadableAccountClient
-import ru.itmo.clothesadvisor.dto.account.AccountUserResponse
+import ru.itmo.clothesadvisor.adapter.account.AccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountClientFactory
+import ru.itmo.clothesadvisor.adapter.account.AccountClientProperties
+import ru.itmo.clothesadvisor.adapter.account.ReloadableAccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountUserResponse
 
 class LiveClientSettingsTests {
     private val original = mock(AccountClient::class.java)

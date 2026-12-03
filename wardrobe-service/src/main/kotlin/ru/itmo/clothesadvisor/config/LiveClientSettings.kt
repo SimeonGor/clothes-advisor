@@ -9,9 +9,9 @@ import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.context.properties.bind.Bindable
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources
 import org.springframework.core.env.PropertySource
-import ru.itmo.clothesadvisor.client.account.AccountClientFactory
-import ru.itmo.clothesadvisor.client.account.AccountClientProperties
-import ru.itmo.clothesadvisor.client.account.ReloadableAccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountClientFactory
+import ru.itmo.clothesadvisor.adapter.account.AccountClientProperties
+import ru.itmo.clothesadvisor.adapter.account.ReloadableAccountClient
 
 @ConfigurationProperties("app.recommendation-client")
 internal data class RecommendationClientProperties(

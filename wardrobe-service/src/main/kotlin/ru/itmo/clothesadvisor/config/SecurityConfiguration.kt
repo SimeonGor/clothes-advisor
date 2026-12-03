@@ -18,11 +18,11 @@ import org.springframework.security.web.server.SecurityWebFilterChain
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository
 import org.springframework.web.server.ServerWebExchange
 import reactor.core.publisher.Mono
-import ru.itmo.clothesadvisor.dto.user.CurrentUser
-import ru.itmo.clothesadvisor.model.AccessDeniedException
-import ru.itmo.clothesadvisor.model.EntityNotFoundException
-import ru.itmo.clothesadvisor.model.access.AccountUnavailableException
-import ru.itmo.clothesadvisor.service.user.ReactiveCurrentUserService
+import ru.itmo.clothesadvisor.adapter.http.user.CurrentUser
+import ru.itmo.clothesadvisor.domain.AccessDeniedException
+import ru.itmo.clothesadvisor.domain.EntityNotFoundException
+import ru.itmo.clothesadvisor.domain.access.AccountUnavailableException
+import ru.itmo.clothesadvisor.adapter.http.user.ReactiveCurrentUserService
 
 @Configuration
 internal class SecurityConfiguration {

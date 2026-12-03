@@ -10,14 +10,14 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import reactor.core.scheduler.Schedulers
-import ru.itmo.clothesadvisor.client.account.BlockingAccountClient
-import ru.itmo.clothesadvisor.client.account.ReloadableAccountClient
-import ru.itmo.clothesadvisor.dto.account.AccountUserResponse
-import ru.itmo.clothesadvisor.model.AccessDeniedException
-import ru.itmo.clothesadvisor.model.EntityNotFoundException
-import ru.itmo.clothesadvisor.model.user.UserRole
-import ru.itmo.clothesadvisor.model.user.UserStatus
-import ru.itmo.clothesadvisor.service.blockingCall
+import ru.itmo.clothesadvisor.adapter.account.BlockingAccountClient
+import ru.itmo.clothesadvisor.adapter.account.ReloadableAccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountUserResponse
+import ru.itmo.clothesadvisor.domain.AccessDeniedException
+import ru.itmo.clothesadvisor.domain.EntityNotFoundException
+import ru.itmo.clothesadvisor.adapter.account.UserRole
+import ru.itmo.clothesadvisor.adapter.account.UserStatus
+import ru.itmo.clothesadvisor.adapter.http.blockingCall
 
 // JDBC rows represent the remote account fixture; transport is tested by AccountClientTests.
 abstract class AccountBackedIntegrationTest : PostgresIntegrationTest() {

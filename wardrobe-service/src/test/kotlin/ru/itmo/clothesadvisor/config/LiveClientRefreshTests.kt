@@ -18,7 +18,7 @@ import org.springframework.cloud.bus.event.RefreshRemoteApplicationEvent
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.annotation.Import
 import org.springframework.scheduling.annotation.EnableScheduling
-import ru.itmo.clothesadvisor.client.account.AccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountClient
 import tools.jackson.databind.json.JsonMapper
 
 class LiveClientRefreshTests {

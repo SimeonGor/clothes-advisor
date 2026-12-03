@@ -16,14 +16,14 @@ import org.springframework.mock.web.server.MockServerWebExchange
 import org.springframework.web.reactive.BindingContext
 import reactor.core.publisher.Mono
 import reactor.core.scheduler.Schedulers
-import ru.itmo.clothesadvisor.client.account.AccountClient
-import ru.itmo.clothesadvisor.dto.account.AccountUserResponse
-import ru.itmo.clothesadvisor.dto.user.CurrentUser
-import ru.itmo.clothesadvisor.model.EntityNotFoundException
-import ru.itmo.clothesadvisor.model.access.AccountUnavailableException
-import ru.itmo.clothesadvisor.model.user.UserRole
-import ru.itmo.clothesadvisor.model.user.UserStatus
-import ru.itmo.clothesadvisor.service.user.ReactiveCurrentUserService
+import ru.itmo.clothesadvisor.adapter.account.AccountClient
+import ru.itmo.clothesadvisor.adapter.account.AccountUserResponse
+import ru.itmo.clothesadvisor.adapter.http.user.CurrentUser
+import ru.itmo.clothesadvisor.domain.EntityNotFoundException
+import ru.itmo.clothesadvisor.domain.access.AccountUnavailableException
+import ru.itmo.clothesadvisor.adapter.account.UserRole
+import ru.itmo.clothesadvisor.adapter.account.UserStatus
+import ru.itmo.clothesadvisor.adapter.http.user.ReactiveCurrentUserService
 
 class CurrentUserArgumentResolverTests {
     private val users = mock(AccountClient::class.java)
